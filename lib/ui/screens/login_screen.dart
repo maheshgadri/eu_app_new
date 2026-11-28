@@ -196,53 +196,53 @@ class _LoginScreenState extends State<LoginScreen> {
         Navigator.pushReplacementNamed(context, '/feed', arguments: userId);
     }
   }
-
   Future<void> _googleLogin() async {
     try {
-
       final googleUser = await GoogleSignIn().signIn();
-
       if (googleUser == null) return;
 
       final googleAuth = await googleUser.authentication;
-
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
       );
 
       final userCredential =
-      await FirebaseAuth.instance.signInWithCredential(
-        credential,
-      );
+      await FirebaseAuth.instance.signInWithCredential(credential);
 
-      final firebaseToken =
-      await userCredential.user!.getIdToken();
+      final firebaseToken = await userCredential.user?.getIdToken(true);
+      print("🔑 TOKEN IS NULL?: ${firebaseToken == null}, LEN: ${firebaseToken?.length}");
 
-      final response = await ApiService().post(
-        '/auth/firebase-login',
-        options: Options(
-          headers: {
-            "Authorization": "Bearer $firebaseToken",
-          },
-        ),
-      );
+      if (firebaseToken == null || firebaseToken.isEmpty) {
+        throw Exception("Firebase ID token is empty");
+      }
+
+      final api = ApiService();
+      api.setAuthToken(firebaseToken);
+
+      final response = await api.post('/auth/firebase-login');
 
       final data = response.data;
-
       await _saveUserInfo(data);
-
       await _getFcmTokenAndSend(data['userId']);
-
-      // context.read<AuthBloc>().add(
-      //   LoginSuccessEvent(data),
-      // );
 
       if (!mounted) return;
       _routeByNextStep(data);
-
+    } on DioException catch (e) {
+      print("❌ URL: ${e.requestOptions.uri}");
+      print("❌ SENT HEADERS: ${e.requestOptions.headers}");
+      print("❌ Google Login 401/Dio Status: ${e.response?.statusCode}");
+      print("❌ Backend Response: ${e.response?.data}");
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              e.response?.data?['error'] ?? "Google sign-in failed. Please try again.",
+            ),
+          ),
+        );
+      }
     } catch (e) {
-
       print("❌ Google Login Error: $e");
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -251,6 +251,60 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     }
   }
+  // Future<void> _googleLogin() async {
+  //   try {
+  //
+  //     final googleUser = await GoogleSignIn().signIn();
+  //
+  //     if (googleUser == null) return;
+  //
+  //     final googleAuth = await googleUser.authentication;
+  //
+  //     final credential = GoogleAuthProvider.credential(
+  //       accessToken: googleAuth.accessToken,
+  //       idToken: googleAuth.idToken,
+  //     );
+  //
+  //     final userCredential =
+  //     await FirebaseAuth.instance.signInWithCredential(
+  //       credential,
+  //     );
+  //
+  //     final firebaseToken =
+  //     await userCredential.user!.getIdToken();
+  //
+  //     final response = await ApiService().post(
+  //       '/auth/firebase-login',
+  //       options: Options(
+  //         headers: {
+  //           "Authorization": "Bearer $firebaseToken",
+  //         },
+  //       ),
+  //     );
+  //
+  //     final data = response.data;
+  //
+  //     await _saveUserInfo(data);
+  //
+  //     await _getFcmTokenAndSend(data['userId']);
+  //
+  //     // context.read<AuthBloc>().add(
+  //     //   LoginSuccessEvent(data),
+  //     // );
+  //
+  //     if (!mounted) return;
+  //     _routeByNextStep(data);
+  //
+  //   } catch (e) {
+  //
+  //     print("❌ Google Login Error: $e");
+  //     if (mounted) {
+  //       ScaffoldMessenger.of(context).showSnackBar(
+  //         const SnackBar(content: Text("Google sign-in failed. Please try again.")),
+  //       );
+  //     }
+  //   }
+  // }
   //27/5/2026
   // Future<void> _googleLogin() async {
   //   try {

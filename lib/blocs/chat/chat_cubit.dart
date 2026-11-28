@@ -13,6 +13,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:socket_io_client/socket_io_client.dart' as IO;
 
 import '../../repositories/chat_repository.dart';
+import '../../common/constants.dart';
 import 'chat_state.dart';
 
 /// Thrown when the user has used up their free messages.
@@ -33,7 +34,7 @@ class ChatCubit extends Cubit<ChatState> {
   // ---------------- SOCKET INITIALIZATION ----------------
   void _initSocket() {
     socket = IO.io(
-      "https://4097-114-143-109-126.ngrok-free.app",   // your NGROK URL
+      BASE_URL,
       IO.OptionBuilder()
           .setTransports(["websocket"])
           .enableAutoConnect()

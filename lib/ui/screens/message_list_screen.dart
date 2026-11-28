@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
+import '../../common/constants.dart';
 import 'chat_screen.dart';
 
 
@@ -146,7 +147,7 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                   backgroundImage: (userObj.photos.isNotEmpty &&
                       userObj.photos[0].photoUrl.isNotEmpty)
                       ? NetworkImage(
-                      "http://localhost:5001${userObj.photos[0].photoUrl}")
+                      "$BASE_URL${userObj.photos[0].photoUrl}")
                       : AssetImage("assets/default_user.png")
                   as ImageProvider,
                 ),
