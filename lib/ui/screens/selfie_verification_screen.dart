@@ -79,6 +79,8 @@ class _SelfieVerificationScreenState
   Future<void> captureSelfie() async {
     final XFile? file = await _picker.pickImage(
       source: ImageSource.camera, // IMPORTANT: camera only
+      preferredCameraDevice: CameraDevice.front,
+      maxWidth: 1600,
       imageQuality: 80,
     );
 
