@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../blocs/chat/chat_cubit.dart';
 import '../../blocs/feed/feed_bloc.dart';
 import '../../blocs/feed/feed_event.dart';
 import '../../blocs/feed/feed_state.dart';
@@ -734,22 +735,40 @@ class FeedScreen extends StatefulWidget {
 class _FeedScreenState extends State<FeedScreen> {
   int userId = 1;
   int visitCount = 0;
+  int messageCount = 0;
   late Future<User> _loggedInUserFuture;
 
   bool _isLoaded = false;
 
-  @override
-  void initState() {
-    super.initState();
+  void _onUserStatus(Map<String, dynamic> data) {
+    if (!mounted) return;
+    final uid = int.tryParse(data['userId']?.toString() ?? '');
+    if (uid == null) return;
+    final isOnline =
+        data['is_online'] == true || data['is_online']?.toString() == '1';
+    final lastSeen = data['last_seen']?.toString();
 
-    Future.microtask(() {
-      BlocProvider.of<FeedBloc>(context).add(
-        LoadFeed(userId),
-      );
-    });
+    context.read<FeedBloc>().add(
+          UserStatusUpdated(
+            userId: uid,
+            isOnline: isOnline,
+            lastSeen: lastSeen,
+          ),
+        );
+  }
+
+  void _onNewMessageNotification(Map<String, dynamic> data) {
+    if (!mounted) return;
+    loadMessageCount();
   }
 
   @override
+  void dispose() {
+    SocketService().removeStatusListener(_onUserStatus);
+    SocketService().removeMessageListener(_onNewMessageNotification);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() async {
     super.didChangeDependencies();
@@ -765,7 +784,11 @@ class _FeedScreenState extends State<FeedScreen> {
       userId = prefs.getInt('userId') ?? 1;
     }
 
-    // ✅ ALWAYS CONNECT SOCKET
+    if (!mounted) return;
+
+    SocketService().addStatusListener(_onUserStatus);
+    SocketService().addMessageListener(_onNewMessageNotification);
+    // ✅ ALWAYS CONNECT SOCKET WITH AUTH
     SocketService().connect(userId);
 
     BlocProvider.of<FeedBloc>(context).add(
@@ -774,6 +797,7 @@ class _FeedScreenState extends State<FeedScreen> {
 
     _loggedInUserFuture = fetchLoggedInUser(userId);
     loadVisitCount();
+    loadMessageCount();
     _isLoaded = true;
   }
 
@@ -783,10 +807,25 @@ class _FeedScreenState extends State<FeedScreen> {
         "/api/profile-visits/unread-count/$userId",
       );
 
+      if (!mounted) return;
       setState(() {
         visitCount = res.data["count"] ?? 0;
       });
+    } catch (e) {
+      print(e);
+    }
+  }
 
+  Future<void> loadMessageCount() async {
+    try {
+      final res = await ApiService().get(
+        "/api/inbox/unread-count/$userId",
+      );
+
+      if (!mounted) return;
+      setState(() {
+        messageCount = res.data["count"] ?? 0;
+      });
     } catch (e) {
       print(e);
     }
@@ -1085,22 +1124,46 @@ class _FeedScreenState extends State<FeedScreen> {
 
       drawer: _buildDrawer(context),
 
-      floatingActionButton: FloatingActionButton(
-        backgroundColor: Color(0xFF800020),
-
-        child: Icon(
-          Icons.chat_bubble,
-          color: Colors.white,
-        ),
-
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => MessagesListScreen(),
+      floatingActionButton: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          FloatingActionButton(
+            backgroundColor: const Color(0xFF800020),
+            child: const Icon(
+              Icons.chat_bubble,
+              color: Colors.white,
             ),
-          );
-        },
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MessagesListScreen(),
+                ),
+              ).then((_) => loadMessageCount());
+            },
+          ),
+          if (messageCount > 0)
+            Positioned(
+              right: -2,
+              top: -2,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.white, width: 1.5),
+                ),
+                child: Text(
+                  messageCount > 99 ? '99+' : messageCount.toString(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
 
       body: BlocBuilder<FeedBloc, FeedState>(
@@ -1117,32 +1180,49 @@ class _FeedScreenState extends State<FeedScreen> {
             final users = state.users;
 
             if (users.isEmpty) {
-              return Center(
-                child: Text(
-                  "No users found",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w500,
-                    color: Colors.black54,
-                  ),
+              return RefreshIndicator(
+                color: const Color(0xFF800020),
+                onRefresh: () async {
+                  BlocProvider.of<FeedBloc>(context).add(LoadFeed(userId));
+                  await loadMessageCount();
+                  await loadVisitCount();
+                },
+                child: ListView(
+                  children: const [
+                    SizedBox(height: 220),
+                    Center(
+                      child: Text(
+                        "No users found",
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w500,
+                          color: Colors.black54,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               );
             }
 
-            return ListView.separated(
-              padding: EdgeInsets.all(16),
-
-              separatorBuilder: (_, __) =>
-                  SizedBox(height: 18),
-
-              itemCount: users.length,
-
-              itemBuilder: (_, i) {
-                return AnimatedContainer(
-                  duration: Duration(milliseconds: 300),
-                  child: UserCard(users[i]),
-                );
+            return RefreshIndicator(
+              color: const Color(0xFF800020),
+              onRefresh: () async {
+                BlocProvider.of<FeedBloc>(context).add(LoadFeed(userId));
+                await loadMessageCount();
+                await loadVisitCount();
               },
+              child: ListView.separated(
+                padding: const EdgeInsets.all(16),
+                separatorBuilder: (_, __) => const SizedBox(height: 18),
+                itemCount: users.length,
+                itemBuilder: (_, i) {
+                  return AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    child: UserCard(users[i]),
+                  );
+                },
+              ),
             );
           }
 
@@ -1375,7 +1455,8 @@ class _FeedScreenState extends State<FeedScreen> {
                   _drawerTile(
                     icon: Icons.message,
                     title: "Messages",
-                    color: Color(0xFF800020),
+                    color: const Color(0xFF800020),
+                    badgeCount: messageCount,
 
                     onTap: () {
                       Navigator.pop(context);
@@ -1384,7 +1465,9 @@ class _FeedScreenState extends State<FeedScreen> {
                         context,
                         '/messages',
                         arguments: loggedUser.id,
-                      );
+                      ).then((_) {
+                        loadMessageCount();
+                      });
                     },
                   ),
 
@@ -1504,6 +1587,11 @@ class _FeedScreenState extends State<FeedScreen> {
 
                       await prefs.remove("token");
                       await prefs.remove("userId");
+
+                      SocketService().disconnect();
+                      if (context.mounted) {
+                        context.read<ChatCubit>().disconnectSocket();
+                      }
 
                       // Sign out of Firebase + Google so the app does not
                       // restore the session on the next start.

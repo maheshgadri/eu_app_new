@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,9 +46,18 @@ class _AuthGateState extends State<AuthGate> {
     try {
       // Fresh Firebase token (auto-refreshed if expired), then ask our backend
       // who this is and which onboarding step they are on.
-      final token = await user.getIdToken();
+      final token = await user.getIdToken(true);
+      if (token == null || token.isEmpty) {
+        await _clearSession(prefs);
+        _go('/login');
+        return;
+      }
+
+      ApiService().setAuthToken(token);
+
       final res = await ApiService().post(
         '/auth/firebase-login',
+        data: {'restore': true},
         options: Options(headers: {"Authorization": "Bearer $token"}),
       );
 
@@ -57,6 +67,17 @@ class _AuthGateState extends State<AuthGate> {
       await prefs.setInt('userId', userId);
       await prefs.setString('fullname', data['fullname'] ?? '');
       await prefs.setString('email', data['email'] ?? '');
+
+      // Keep FCM token fresh on app restart too.
+      try {
+        final fcmToken = await FirebaseMessaging.instance.getToken();
+        if (fcmToken != null && fcmToken.isNotEmpty) {
+          await ApiService().post(
+            '/auth/save-token',
+            data: {'userId': userId, 'fcmToken': fcmToken},
+          );
+        }
+      } catch (_) {}
 
       switch (data['next_step'] ?? 'home') {
         case 'complete_profile':
@@ -79,12 +100,8 @@ class _AuthGateState extends State<AuthGate> {
       final code = e.response?.statusCode;
 
       if (code == 401) {
-        // Session is no longer valid -> sign out and ask to log in again
-        await FirebaseAuth.instance.signOut();
-        try {
-          await GoogleSignIn().signOut();
-        } catch (_) {}
-        await prefs.remove('userId');
+        // Session invalid or account deleted from MySQL -> sign out of Firebase/Google too.
+        await _clearSession(prefs);
         _go('/login');
         return;
       }
@@ -99,6 +116,19 @@ class _AuthGateState extends State<AuthGate> {
     } catch (_) {
       _go('/login');
     }
+  }
+
+  Future<void> _clearSession(SharedPreferences prefs) async {
+    ApiService().dio.options.headers.remove('Authorization');
+    await FirebaseAuth.instance.signOut();
+    try {
+      await GoogleSignIn().signOut();
+    } catch (_) {}
+    await prefs.remove('token');
+    await prefs.remove('userId');
+    await prefs.remove('fullname');
+    await prefs.remove('email');
+    await prefs.remove('profilePic');
   }
 
   @override

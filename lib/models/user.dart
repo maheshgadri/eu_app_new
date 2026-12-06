@@ -87,6 +87,36 @@ class User {
     this.maritalStatus,
   });
 
+  User copyWith({
+    bool? isOnline,
+    String? lastSeen,
+  }) {
+    return User(
+      id: id,
+      fullname: fullname,
+      email: email,
+      gender: gender,
+      dob: dob,
+      photos: photos,
+      isOnline: isOnline ?? this.isOnline,
+      lastSeen: lastSeen ?? this.lastSeen,
+      isVerified: isVerified,
+      about: about,
+      hobbies: hobbies,
+      jobTitle: jobTitle,
+      education: education,
+      weight: weight,
+      height: height,
+      interests: interests,
+      relationshipGoal: relationshipGoal,
+      smoking: smoking,
+      drinking: drinking,
+      country: country,
+      lookingFor: lookingFor,
+      maritalStatus: maritalStatus,
+    );
+  }
+
   factory User.fromJson(Map<String, dynamic> j) {
     final List photosJson = j['user_photos'] ?? j['photos'] ?? [];
     print("Raw JSON user country payload value: ${j['country']}");

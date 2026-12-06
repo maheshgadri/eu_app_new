@@ -9,7 +9,8 @@ import 'blocs/auth/auth_bloc.dart';
 import 'blocs/photo/photo_bloc.dart';
 import 'blocs/feed/feed_bloc.dart';
 import 'app.dart';
-import 'services/ad_service.dart';
+// Video ads disabled for launch (unlimited chat):
+// import 'services/ad_service.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
@@ -21,13 +22,19 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
-  await AdService.init();
+  // Video ads disabled for launch (unlimited chat):
+  // await AdService.init();
 
   // ✅ Background handler
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
 
   // ✅ Request permission (Android 13+ / iOS)
   await FirebaseMessaging.instance.requestPermission();
+  await FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(
+    alert: true,
+    badge: true,
+    sound: true,
+  );
 
   // ✅ Get FCM token (for debug)
   String? token = await FirebaseMessaging.instance.getToken();

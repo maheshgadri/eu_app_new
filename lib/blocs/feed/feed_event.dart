@@ -20,3 +20,18 @@ class UpdateFilteredFeed extends FeedEvent {
   List<Object?> get props => [users];
 }
 
+class UserStatusUpdated extends FeedEvent {
+  final int userId;
+  final bool isOnline;
+  final String? lastSeen;
+
+  const UserStatusUpdated({
+    required this.userId,
+    required this.isOnline,
+    this.lastSeen,
+  });
+
+  @override
+  List<Object?> get props => [userId, isOnline, lastSeen];
+}
+
