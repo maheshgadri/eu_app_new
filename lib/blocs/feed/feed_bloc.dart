@@ -10,6 +10,25 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
     on<UpdateFilteredFeed>((event, emit) {
       emit(FeedLoaded(event.users));
     });
+    on<UserStatusUpdated>(_onUserStatusUpdated);
+  }
+
+  void _onUserStatusUpdated(
+    UserStatusUpdated event,
+    Emitter<FeedState> emit,
+  ) {
+    final current = state;
+    if (current is! FeedLoaded) return;
+
+    final updated = current.users.map((u) {
+      if (u.id != event.userId) return u;
+      return u.copyWith(
+        isOnline: event.isOnline,
+        lastSeen: event.lastSeen ?? u.lastSeen,
+      );
+    }).toList();
+
+    emit(FeedLoaded(updated));
   }
 
 

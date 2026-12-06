@@ -141,6 +141,10 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
 
               final lastMessage = chat['lastMessage'] ?? "";
               final time = chat['time'] ?? "";
+              final unreadCount = int.tryParse(
+                    chat['unreadCount']?.toString() ?? '0',
+                  ) ??
+                  0;
 
               return ListTile(
                 leading: CircleAvatar(
@@ -160,6 +164,11 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                             ? userObj.fullname
                             : "Unknown",
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: unreadCount > 0
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
                       ),
                     ),
                     // Green dot to the right of the name only while online
@@ -177,9 +186,44 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                   ],
                 ),
 
-                subtitle: Text(lastMessage),
+                subtitle: Text(
+                  lastMessage,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight:
+                        unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
+                  ),
+                ),
 
-                trailing: Text(time),
+                trailing: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(time),
+                    if (unreadCount > 0) ...[
+                      const SizedBox(height: 4),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF800020),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          unreadCount.toString(),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
 
                 onTap: () {
                   Navigator.push(
@@ -191,7 +235,7 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                         receiverName: userObj.fullname,
                       ),
                     ),
-                  );
+                  ).then((_) => loadUserAndFetchChats());
                 },
               );
             },

@@ -1,4 +1,5 @@
-import '../../services/ad_service.dart';
+// Video ads disabled for launch (unlimited chat):
+// import '../../services/ad_service.dart';
 import '../theme/app_theme.dart';
 import 'package:flutter/material.dart';
 
@@ -44,17 +45,40 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> {
   final TextEditingController msgController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  ChatCubit? _chatCubit;
   bool isBlocked = false;
   @override
   void initState() {
     super.initState();
 
-    context.read<ChatCubit>().loadChat(
+    _chatCubit = context.read<ChatCubit>();
+    _chatCubit!.loadChat(
       widget.currentUserId,
       widget.receiverId,
     );
 
     loadBlockStatus();
+  }
+
+  @override
+  void dispose() {
+    _chatCubit?.leaveChat();
+    _scrollController.dispose();
+    msgController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients) {
+        _scrollController.animateTo(
+          _scrollController.position.maxScrollExtent,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    });
   }
   Future<void> loadBlockStatus() async {
     isBlocked = await ApiService()
@@ -73,8 +97,9 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       await cubit.sendMessage(widget.currentUserId, text);
       msgController.clear();
-    } on MessageLimitReached {
-      await _offerAd();
+    // Video ads disabled for launch (unlimited chat):
+    // } on MessageLimitReached {
+    //   await _offerAd();
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -82,71 +107,72 @@ class _ChatScreenState extends State<ChatScreen> {
     }
   }
 
-  /// Free messages used up -> offer a rewarded ad to unlock more.
-  Future<void> _offerAd() async {
-    final watch = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: AppColors.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) => Padding(
-        padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.lock_outline,
-                size: 40, color: AppColors.primary),
-            const SizedBox(height: 12),
-            const Text(
-              "You've used your free messages",
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-                color: AppColors.textDark,
-                fontFamilyFallback: AppColors.serif,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              "Watch a short video to send 5 more messages.",
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 22),
-            ElevatedButton.icon(
-              onPressed: () => Navigator.pop(ctx, true),
-              icon: const Icon(Icons.play_circle_outline),
-              label: const Text("Watch video"),
-            ),
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text("Not now"),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (watch != true || !mounted) return;
-
-    final cubit = context.read<ChatCubit>();
-    final messenger = ScaffoldMessenger.of(context);
-    final earned = await AdService.showRewardedAd();
-    if (earned) {
-      try {
-        await cubit.unlockMore(widget.currentUserId);
-        messenger.showSnackBar(
-            const SnackBar(content: Text("5 more messages unlocked!")));
-      } catch (_) {
-        messenger.showSnackBar(const SnackBar(
-            content: Text("Could not unlock messages. Try again.")));
-      }
-    } else {
-      messenger.showSnackBar(const SnackBar(
-          content: Text("Ad not available or not completed. Try again.")));
-    }
-  }
+  // Video ads disabled for launch (unlimited chat):
+  // /// Free messages used up -> offer a rewarded ad to unlock more.
+  // Future<void> _offerAd() async {
+  //   final watch = await showModalBottomSheet<bool>(
+  //     context: context,
+  //     backgroundColor: AppColors.surface,
+  //     shape: const RoundedRectangleBorder(
+  //       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  //     ),
+  //     builder: (ctx) => Padding(
+  //       padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+  //       child: Column(
+  //         mainAxisSize: MainAxisSize.min,
+  //         children: [
+  //           const Icon(Icons.lock_outline,
+  //               size: 40, color: AppColors.primary),
+  //           const SizedBox(height: 12),
+  //           const Text(
+  //             "You've used your free messages",
+  //             textAlign: TextAlign.center,
+  //             style: TextStyle(
+  //               fontSize: 20,
+  //               fontWeight: FontWeight.w700,
+  //               color: AppColors.textDark,
+  //               fontFamilyFallback: AppColors.serif,
+  //             ),
+  //           ),
+  //           const SizedBox(height: 8),
+  //           const Text(
+  //             "Watch a short video to send 5 more messages.",
+  //             textAlign: TextAlign.center,
+  //             style: TextStyle(color: AppColors.textMuted),
+  //           ),
+  //           const SizedBox(height: 22),
+  //           ElevatedButton.icon(
+  //             onPressed: () => Navigator.pop(ctx, true),
+  //             icon: const Icon(Icons.play_circle_outline),
+  //             label: const Text("Watch video"),
+  //           ),
+  //           TextButton(
+  //             onPressed: () => Navigator.pop(ctx, false),
+  //             child: const Text("Not now"),
+  //           ),
+  //         ],
+  //       ),
+  //     ),
+  //   );
+  //   if (watch != true || !mounted) return;
+  //
+  //   final cubit = context.read<ChatCubit>();
+  //   final messenger = ScaffoldMessenger.of(context);
+  //   final earned = await AdService.showRewardedAd();
+  //   if (earned) {
+  //     try {
+  //       await cubit.unlockMore(widget.currentUserId);
+  //       messenger.showSnackBar(
+  //           const SnackBar(content: Text("5 more messages unlocked!")));
+  //     } catch (_) {
+  //       messenger.showSnackBar(const SnackBar(
+  //           content: Text("Could not unlock messages. Try again.")));
+  //     }
+  //   } else {
+  //     messenger.showSnackBar(const SnackBar(
+  //         content: Text("Ad not available or not completed. Try again.")));
+  //   }
+  // }
 
   @override
   Widget build(BuildContext context) {
@@ -184,8 +210,12 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
 
-      body: BlocBuilder<ChatCubit, ChatState>(
-
+      body: BlocConsumer<ChatCubit, ChatState>(
+        listener: (context, state) {
+          if (!state.loading && state.messages.isNotEmpty) {
+            _scrollToBottom();
+          }
+        },
         builder: (context, state) {
 
           if (state.loading) {
@@ -201,7 +231,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
               Expanded(
                 child: ListView.builder(
-
+                  controller: _scrollController,
                   padding: const EdgeInsets.all(12),
 
                   itemCount: state.messages.length,
@@ -265,24 +295,25 @@ class _ChatScreenState extends State<ChatScreen> {
                 ),
               ),
 
-              // The "N free messages left" counter is hidden. We only show the
-              // banner once the user has run out, so they know how to unlock more.
-              if (!isBlocked && state.remaining <= 0)
-                Container(
-                  width: double.infinity,
-                  color: AppColors.creamDeep,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                  child: Text(
-                    "Watch a video to send more messages",
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: AppColors.primary,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
+              // Video ads disabled for launch (unlimited chat):
+              // // The "N free messages left" counter is hidden. We only show the
+              // // banner once the user has run out, so they know how to unlock more.
+              // if (!isBlocked && state.remaining <= 0)
+              //   Container(
+              //     width: double.infinity,
+              //     color: AppColors.creamDeep,
+              //     padding:
+              //         const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              //     child: Text(
+              //       "Watch a video to send more messages",
+              //       textAlign: TextAlign.center,
+              //       style: const TextStyle(
+              //         color: AppColors.primary,
+              //         fontSize: 12.5,
+              //         fontWeight: FontWeight.w600,
+              //       ),
+              //     ),
+              //   ),
 
               // ================= BLOCKED UI =================
 
