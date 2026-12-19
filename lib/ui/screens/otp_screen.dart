@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
+import '../../services/connectivity_service.dart';
 
 class OtpScreen extends StatefulWidget {
   final String phoneOrEmail;
@@ -21,8 +24,15 @@ class _OtpScreenState extends State<OtpScreen> {
   void verifyOtp() async {
     if (otp.length != 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Enter 6 digit OTP")),
+        const SnackBar(content: Text("Enter 6 digit OTP")),
       );
+      return;
+    }
+
+    final online = await ConnectivityService().checkConnection();
+    if (!mounted) return;
+    if (!online) {
+      showOfflineSnackBar(context);
       return;
     }
 
@@ -35,28 +45,36 @@ class _OtpScreenState extends State<OtpScreen> {
       //   "otp": otp
       // });
 
-      await Future.delayed(Duration(seconds: 2)); // mock API
+      await Future.delayed(const Duration(seconds: 2)); // mock API
+      if (!mounted) return;
 
       setState(() => loading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("OTP Verified Successfully")),
+        const SnackBar(content: Text("OTP Verified Successfully")),
       );
 
       Navigator.pushReplacementNamed(context, "/login");
     } catch (e) {
+      if (!mounted) return;
       setState(() => loading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Verification failed")),
+        const SnackBar(content: Text("Verification failed")),
       );
     }
   }
 
-  void resendOtp() {
+  Future<void> resendOtp() async {
+    final online = await ConnectivityService().checkConnection();
+    if (!mounted) return;
+    if (!online) {
+      showOfflineSnackBar(context);
+      return;
+    }
     // 👉 CALL resend API
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("OTP Resent")),
+      const SnackBar(content: Text("OTP Resent")),
     );
   }
 
@@ -64,10 +82,11 @@ class _OtpScreenState extends State<OtpScreen> {
     return Container(
       width: 45,
       height: 55,
-      margin: EdgeInsets.symmetric(horizontal: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        color: Colors.white.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(14),
+        color: Colors.white.withValues(alpha: 0.18),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
       ),
       child: TextField(
         controller: otpControllers[index],
@@ -92,11 +111,11 @@ class _OtpScreenState extends State<OtpScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: Container(
-        decoration: BoxDecoration(
+        decoration: const BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              Color(0xFFA33A52),
-              Color(0xFF5A0016),
+              AppColors.primaryLight,
+              AppColors.primary,
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,

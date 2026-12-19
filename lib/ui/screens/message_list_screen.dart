@@ -1,348 +1,304 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../models/user_photo.dart';
 import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
 import 'chat_screen.dart';
-
-import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../models/user.dart';
-import '../../services/api_service.dart';
-import '../../common/constants.dart';
-import 'chat_screen.dart';
-
 
 class MessagesListScreen extends StatefulWidget {
+  final int? userId;
+  final bool embedded;
+  final VoidCallback? onMessagesChanged;
+
+  const MessagesListScreen({
+    super.key,
+    this.userId,
+    this.embedded = false,
+    this.onMessagesChanged,
+  });
+
   @override
-  _MessagesListScreenState createState() => _MessagesListScreenState();
+  State<MessagesListScreen> createState() => _MessagesListScreenState();
 }
 
 class _MessagesListScreenState extends State<MessagesListScreen> {
   int userId = 0;
-  Future<List<Map<String, dynamic>>>? _messagesFuture;
+  List<Map<String, dynamic>> _chats = [];
+  bool _loading = true;
+  bool _hasError = false;
+  bool _isOfflineError = false;
+  bool _initialized = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    loadUserAndFetchChats();
+    if (!_initialized) {
+      _initialized = true;
+      loadUserAndFetchChats();
+    }
   }
 
   Future<void> loadUserAndFetchChats() async {
-    final arg = ModalRoute.of(context)?.settings.arguments;
-
-    if (arg != null && arg is int) {
-      userId = arg;
+    if (widget.userId != null) {
+      userId = widget.userId!;
     } else {
-      final prefs = await SharedPreferences.getInstance();
-      userId = prefs.getInt('userId') ?? 0;
+      final arg = ModalRoute.of(context)?.settings.arguments;
+      if (arg != null && arg is int) {
+        userId = arg;
+      } else {
+        final prefs = await SharedPreferences.getInstance();
+        userId = prefs.getInt('userId') ?? 0;
+      }
     }
 
-    print("🔥 USER ID: $userId");
+    if (mounted) {
+      setState(() {
+        _loading = true;
+        _hasError = false;
+        _isOfflineError = false;
+      });
+    }
 
-    setState(() {
-      _messagesFuture = fetchChats();
-    });
-  }
-
-  Future<List<Map<String, dynamic>>> fetchChats() async {
     try {
       final res = await ApiService().get("/api/inbox/$userId");
-
-      print("📦 API RESPONSE: ${res.data}");
-
-      if (res.data == null) return [];
-
-      return List<Map<String, dynamic>>.from(res.data);
+      if (!mounted) return;
+      final list = res.data == null
+          ? <Map<String, dynamic>>[]
+          : List<Map<String, dynamic>>.from(res.data);
+      setState(() {
+        _chats = list;
+        _loading = false;
+      });
+      widget.onMessagesChanged?.call();
     } catch (e) {
-      print("❌ FETCH ERROR: $e");
-      return [];
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _hasError = true;
+        _isOfflineError = ConnectivityService.isNetworkError(e) ||
+            ConnectivityService().isOffline.value;
+      });
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text("Messages")),
+  Widget _buildBody() {
+    if (_loading) return const ListSkeleton();
 
-      body: _messagesFuture == null
-          ? Center(child: CircularProgressIndicator())
-          : FutureBuilder<List<Map<String, dynamic>>>(
-        future: _messagesFuture,
-        builder: (ctx, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return Center(child: CircularProgressIndicator());
-          }
+    if (_hasError) {
+      if (_isOfflineError) {
+        return NoInternetView(onRetry: loadUserAndFetchChats);
+      }
+      return AppEmptyState(
+        icon: Icons.chat_bubble_outline,
+        title: "Couldn't load messages",
+        subtitle: "Something went wrong while fetching your conversations.",
+        actionLabel: "Try Again",
+        onAction: loadUserAndFetchChats,
+      );
+    }
 
-          if (snapshot.hasError) {
-            print("❌ SNAPSHOT ERROR: ${snapshot.error}");
-            return Center(child: Text("Failed to load messages"));
-          }
+    if (_chats.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: loadUserAndFetchChats,
+        child: ListView(
+          children: const [
+            SizedBox(height: 110),
+            AppEmptyState(
+              icon: Icons.forum_outlined,
+              title: "No conversations yet",
+              subtitle:
+                  "Explore Discover and tap Say Hi on someone’s profile to start chatting.",
+            ),
+          ],
+        ),
+      );
+    }
 
-          if (!snapshot.hasData || snapshot.data == null) {
-            return Center(child: Text("No data available"));
-          }
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: loadUserAndFetchChats,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: _chats.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
+        itemBuilder: (_, i) {
+          final chat = _chats[i];
+          final userMap = chat['user'] ?? {};
 
-          final chats = snapshot.data!;
+          final userObj = User(
+            id: userMap['id'] ?? 0,
+            fullname: userMap['fullname'] ?? "",
+            email: userMap['email'] ?? "",
+            gender: userMap['gender'] ?? "",
+            dob: userMap['dob'] ?? "",
+            isVerified:
+                userMap['is_verified'] == true || userMap['is_verified'] == 1,
+            isOnline: userMap['is_online'] == true || userMap['is_online'] == 1,
+            lastSeen: userMap['last_seen'],
+            photos: (userMap['photos'] as List? ?? [])
+                .map((p) => UserPhoto.fromJson(p))
+                .toList(),
+          );
 
-          if (chats.isEmpty) {
-            return Center(child: Text("No messages yet"));
-          }
+          final lastMessage = chat['lastMessage'] ?? "";
+          final time = chat['time'] ?? "";
+          final unreadCount =
+              int.tryParse(chat['unreadCount']?.toString() ?? '0') ?? 0;
 
-          return ListView.builder(
-            itemCount: chats.length,
-            itemBuilder: (_, i) {
-              final chat = chats[i];
-
-              print("🧪 CHAT ITEM: $chat");
-
-              // ✅ SAFE USER EXTRACTION
-              final userMap = chat['user'] ?? {};
-
-              // ✅ SAFE USER PARSE
-              // User userObj;
-              // try {
-              //   userObj = User.fromJson(userMap);
-              // } catch (e) {
-              //   print("❌ USER PARSE ERROR: $e");
-              //   return SizedBox(); // skip broken item
-              // }
-
-              // final userObj = User(
-              //   id: userMap['id'] ?? 0,
-              //   fullname: userMap['fullname'] ?? "",
-              //   email: userMap['email'] ?? "",
-              //   gender: userMap['gender'] ?? "",
-              //   dob: userMap['dob'] ?? "",
-              //   photos: (userMap['photos'] as List? ?? [])
-              //       .map((p) => UserPhoto.fromJson(p))
-              //       .toList(),
-              // );
-
-              final userObj = User(
-                id: userMap['id'] ?? 0,
-                fullname: userMap['fullname'] ?? "",
-                email: userMap['email'] ?? "",
-                gender: userMap['gender'] ?? "",
-                dob: userMap['dob'] ?? "",
-
-                isVerified: userMap['is_verified'] == true ||
-                    userMap['is_verified'] == 1,
-                // ✅ ADD THESE
-                isOnline: userMap['is_online'] == true ||
-                    userMap['is_online'] == 1,
-
-                lastSeen: userMap['last_seen'],
-
-                photos: (userMap['photos'] as List? ?? [])
-                    .map((p) => UserPhoto.fromJson(p))
-                    .toList(),
-              );
-
-              final lastMessage = chat['lastMessage'] ?? "";
-              final time = chat['time'] ?? "";
-              final unreadCount = int.tryParse(
-                    chat['unreadCount']?.toString() ?? '0',
-                  ) ??
-                  0;
-
-              return ListTile(
-                leading: CircleAvatar(
-                  backgroundImage: (userObj.photos.isNotEmpty &&
-                      userObj.photos[0].photoUrl.isNotEmpty)
-                      ? NetworkImage(
-                      "$BASE_URL${userObj.photos[0].photoUrl}")
-                      : AssetImage("assets/default_user.png")
-                  as ImageProvider,
-                ),
-
-                title: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        userObj.fullname.isNotEmpty
-                            ? userObj.fullname
-                            : "Unknown",
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontWeight: unreadCount > 0
-                              ? FontWeight.bold
-                              : FontWeight.normal,
+          return Container(
+            decoration: BoxDecoration(
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: unreadCount > 0
+                    ? AppColors.primary.withValues(alpha: 0.35)
+                    : AppColors.border,
+              ),
+            ),
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              leading: Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 27,
+                    backgroundColor: AppColors.creamDeep,
+                    backgroundImage: (userObj.photos.isNotEmpty &&
+                            userObj.photos[0].photoUrl.isNotEmpty)
+                        ? CachedNetworkImageProvider(
+                            "$BASE_URL${userObj.photos[0].photoUrl}",
+                          )
+                        : const AssetImage("assets/default_user.png")
+                            as ImageProvider,
+                  ),
+                  if (userObj.isOnline)
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.green,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
                         ),
                       ),
                     ),
-                    // Green dot to the right of the name only while online
-                    if (userObj.isOnline) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 10,
-                        height: 10,
-                        decoration: const BoxDecoration(
-                          color: Colors.green,
-                          shape: BoxShape.circle,
-                        ),
+                ],
+              ),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      userObj.fullname.isNotEmpty
+                          ? userObj.fullname
+                          : "Member",
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: AppColors.textDark,
+                        fontWeight:
+                            unreadCount > 0 ? FontWeight.w800 : FontWeight.w600,
                       ),
-                    ],
-                  ],
-                ),
-
-                subtitle: Text(
+                    ),
+                  ),
+                  if (userObj.isVerified)
+                    const Padding(
+                      padding: EdgeInsets.only(left: 4),
+                      child: Icon(
+                        Icons.verified,
+                        color: AppColors.accent,
+                        size: 16,
+                      ),
+                    ),
+                ],
+              ),
+              subtitle: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
                   lastMessage,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
+                    fontSize: 13.5,
+                    color: unreadCount > 0
+                        ? AppColors.textDark
+                        : AppColors.textMuted,
                     fontWeight:
                         unreadCount > 0 ? FontWeight.w600 : FontWeight.normal,
                   ),
                 ),
-
-                trailing: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(time),
-                    if (unreadCount > 0) ...[
-                      const SizedBox(height: 4),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 7,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF800020),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Text(
-                          unreadCount.toString(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
+              ),
+              trailing: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    time,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                  if (unreadCount > 0) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
                       ),
-                    ],
-                  ],
-                ),
-
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ChatScreen(
-                        currentUserId: userId,
-                        receiverId: userObj.id,
-                        receiverName: userObj.fullname,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        unreadCount > 99 ? '99+' : unreadCount.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ).then((_) => loadUserAndFetchChats());
-                },
-              );
-            },
+                  ],
+                ],
+              ),
+              onTap: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => ChatScreen(
+                      currentUserId: userId,
+                      receiverId: userObj.id,
+                      receiverName: userObj.fullname,
+                    ),
+                  ),
+                ).then((_) => loadUserAndFetchChats());
+              },
+            ),
           );
         },
       ),
     );
   }
-}
 
-// class MessagesListScreen extends StatefulWidget {
-//   @override
-//   _MessagesListScreenState createState() => _MessagesListScreenState();
-// }
-//
-// class _MessagesListScreenState extends State<MessagesListScreen> {
-//   late int userId;
-//   late Future<List<Map<String, dynamic>>> _messagesFuture;
-//
-//   @override
-//   Future<void> didChangeDependencies() async {
-//     super.didChangeDependencies();
-//     // userId = ModalRoute.of(context)?.settings.arguments as int;
-//     final arg = ModalRoute.of(context)?.settings.arguments;
-//
-//     if (arg != null && arg is int) {
-//       userId = arg;
-//     } else {
-//       final prefs = await SharedPreferences.getInstance();
-//       userId = prefs.getInt('userId') ?? 0;
-//     }
-//     _messagesFuture = fetchChats();
-//   }
-//
-//   Future<List<Map<String, dynamic>>> fetchChats() async {
-//     try {
-//       final res = await ApiService().get("/api/inbox/$userId");
-//
-//       // API should return:
-//       // [
-//       //   { "user": {id, fullname, photo}, "lastMessage": "Hi there", "time": "10:45 AM" },
-//       //   ...
-//       // ]
-//
-//       return List<Map<String, dynamic>>.from(res.data);
-//     } catch (e) {
-//       print("Error fetching chats: $e");
-//       throw e;
-//     }
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: AppBar(title: Text("Messages")),
-//
-//       body: FutureBuilder(
-//         future: _messagesFuture,
-//         builder: (ctx, snapshot) {
-//           if (snapshot.connectionState == ConnectionState.waiting)
-//             return Center(child: CircularProgressIndicator());
-//
-//           if (snapshot.hasError)
-//             return Center(child: Text("Failed to load messages"));
-//
-//           final chats = snapshot.data!;
-//
-//           if (chats.isEmpty) {
-//             return Center(child: Text("No messages yet"));
-//           }
-//
-//           return ListView.builder(
-//             itemCount: chats.length,
-//             itemBuilder: (_, i) {
-//               final chat = chats[i];
-//               // final user = chat['user'];
-//               // final userObj = User.fromJson(user);
-//               final user = chat['user'] ?? {};
-//               final userObj = User.fromJson(user);
-//               print("CHAT DATA: $chat");
-//               return ListTile(
-//                 leading: CircleAvatar(
-//                   backgroundImage: userObj.photos.isNotEmpty
-//                       ? NetworkImage("http://localhost:5001${userObj.photos[0].photoUrl}")
-//                       : AssetImage("assets/default_user.png") as ImageProvider,
-//                 ),
-//                 title: Text(userObj.fullname),
-//                 subtitle: Text(chat['lastMessage'] ?? ""),
-//                 trailing: Text(chat['time'] ?? ""),
-//                 onTap: () {
-//                   Navigator.push(
-//                     context,
-//                     MaterialPageRoute(
-//                       builder: (_) => ChatScreen(
-//                         currentUserId: userId,
-//                         receiverId: userObj.id,
-//                         receiverName: userObj.fullname,
-//                       ),
-//                     ),
-//                   );
-//                 },
-//               );
-//               ;
-//             },
-//           );
-//         },
-//       ),
-//     );
-//   }
-// }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
+        title: const Text("Messages"),
+      ),
+      body: _buildBody(),
+    );
+  }
+}

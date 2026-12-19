@@ -1,12 +1,11 @@
 import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
+import '../../services/connectivity_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../blocs/auth/auth_bloc.dart';
 import '../../blocs/auth/auth_event.dart';
 import '../../blocs/auth/auth_state.dart';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 
 //
 // class SignupScreen extends StatefulWidget {
@@ -148,10 +147,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 //   }
 // }
 
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-
-
 class SignupScreen extends StatefulWidget {
   @override
   State<SignupScreen> createState() => _SignupScreenState();
@@ -180,11 +175,18 @@ class _SignupScreenState extends State<SignupScreen> {
     }
   }
 
-  void _signup() {
+  Future<void> _signup() async {
     if (genderValue == null || dobController.text.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Please select gender and DOB")),
+        const SnackBar(content: Text("Please select gender and DOB")),
       );
+      return;
+    }
+
+    final online = await ConnectivityService().checkConnection();
+    if (!mounted) return;
+    if (!online) {
+      showOfflineSnackBar(context);
       return;
     }
 
@@ -417,14 +419,14 @@ class _SignupScreenState extends State<SignupScreen> {
 
                         // Gender
                         DropdownButtonFormField<String>(
-                          value: genderValue,
+                          initialValue: genderValue,
                           borderRadius: BorderRadius.circular(16),
                           decoration: const InputDecoration(
                             prefixIcon: Icon(Icons.transgender),
                           ),
                           hint: const Text("Gender",
                               style: TextStyle(color: AppColors.textMuted)),
-                          items: ["Male", "Female", "Other"]
+                          items: ["Male", "Female", "Transgender"]
                               .map((g) => DropdownMenuItem(
                                     value: g,
                                     child: Text(g),

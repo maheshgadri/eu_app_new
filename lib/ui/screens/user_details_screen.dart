@@ -1,96 +1,21 @@
-
-
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../blocs/auth/auth_bloc.dart';
-import '../../blocs/auth/auth_state.dart';
 import '../../blocs/user_details/user_details_bloc.dart';
 import '../../blocs/user_details/user_details_event.dart';
 import '../../blocs/user_details/user_details_state.dart';
-import '../../common/constants.dart';
 import '../../repositories/user_repository.dart';
 import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
 import '../widgets/photo_carousel.dart';
 import 'chat_screen.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-// class UserDetailsScreen extends StatelessWidget {
-//   final int userId;
-//   const UserDetailsScreen({required this.userId});
-//
-//   int calculateAge(String dob) {
-//     final birthDate = DateTime.parse(dob);
-//     final today = DateTime.now();
-//     int age = today.year - birthDate.year;
-//
-//     if (today.month < birthDate.month ||
-//         (today.month == birthDate.month && today.day < birthDate.day)) {
-//       age--;
-//     }
-//     return age;
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return BlocProvider(
-//       create: (_) => UserDetailsBloc(UserRepository())..add(LoadUserDetails(userId)),
-//       child: Scaffold(
-//         appBar: AppBar(title: Text("User Details")),
-//         body: BlocBuilder<UserDetailsBloc, UserDetailsState>(
-//           builder: (context, state) {
-//             if (state is UserDetailsLoading) {
-//               return Center(child: CircularProgressIndicator());
-//             }
-//
-//             if (state is UserDetailsLoaded) {
-//               final user = state.user;
-//               final photos = user.photos.map((p) => p.photoUrl).toList();
-//               final age = calculateAge(user.dob);
-//
-//               return SingleChildScrollView(
-//                 child: Column(
-//                   children: [
-//                     PhotoCarousel(photos: photos),
-//                     Padding(
-//                       padding: const EdgeInsets.all(16.0),
-//                       child: Column(
-//                         crossAxisAlignment: CrossAxisAlignment.start,
-//                         children: [
-//                           Text(user.fullname, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
-//                           SizedBox(height: 6),
-//                           Text("${user.gender} • $age years"),
-//                           SizedBox(height: 12),
-//
-//
-//
-//                         ],
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//               );
-//             }
-//
-//             return Center(child: Text("Something went wrong"));
-//           },
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../common/constants.dart';
-import '../../services/api_service.dart';
-import 'chat_screen.dart'; // Verify this matches your file path
 
 class UserDetailsScreen extends StatefulWidget {
   final int userId;
-  const UserDetailsScreen({required this.userId});
+  const UserDetailsScreen({super.key, required this.userId});
 
   @override
   State<UserDetailsScreen> createState() => _UserDetailsScreenState();
@@ -102,7 +27,6 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
       final birthDate = DateTime.parse(dob);
       final today = DateTime.now();
       int age = today.year - birthDate.year;
-
       if (today.month < birthDate.month ||
           (today.month == birthDate.month && today.day < birthDate.day)) {
         age--;
@@ -120,15 +44,12 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
   }
 
   Future<void> addProfileVisit() async {
-    print("addProfileVisit called>>");
     try {
       final viewedUserId = widget.userId;
       final prefs = await SharedPreferences.getInstance();
       final currentUserId = prefs.getInt("userId") ?? 0;
 
-      if (viewedUserId == currentUserId) {
-        return;
-      }
+      if (viewedUserId == currentUserId || currentUserId == 0) return;
 
       await ApiService().post(
         "/api/profile-visits/add",
@@ -137,43 +58,130 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
           "visitor_id": currentUserId,
         },
       );
-      print("Base API Profile Visit Synced Successfully 👍");
-    } catch (e) {
-      print("❌ PROFILE VISIT ERROR: $e");
+    } catch (_) {}
+  }
+
+  Future<void> _startChat(int receiverId, String receiverName) async {
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
     }
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserId = prefs.getInt('userId');
+    if (!mounted || currentUserId == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          currentUserId: currentUserId,
+          receiverId: receiverId,
+          receiverName: receiverName,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider(
-      create: (_) => UserDetailsBloc(UserRepository())..add(LoadUserDetails(widget.userId)),
+      create: (_) =>
+          UserDetailsBloc(UserRepository())..add(LoadUserDetails(widget.userId)),
       child: BlocBuilder<UserDetailsBloc, UserDetailsState>(
         builder: (context, state) {
-          // 1. Handling Loading State Layout
           if (state is UserDetailsLoading) {
             return Scaffold(
-              backgroundColor: const Color(0xFFFAF3E7),
-              appBar: AppBar(
-                title: const Text("Loading..."),
-                centerTitle: true,
-                elevation: 0,
-              ),
-              body: const Center(child: CircularProgressIndicator()),
+              backgroundColor: AppColors.background,
+              appBar: AppBar(title: const Text("Profile")),
+              body: const FeedSkeletonCard(),
             );
           }
 
-          // 2. Handling Loaded State Layout (Name displays dynamically here)
+          if (state is UserDetailsError) {
+            retry() => context
+                .read<UserDetailsBloc>()
+                .add(LoadUserDetails(widget.userId));
+            return Scaffold(
+              backgroundColor: AppColors.background,
+              appBar: AppBar(title: const Text("Profile")),
+              body: state.message == "offline" ||
+                      ConnectivityService().isOffline.value
+                  ? NoInternetView(onRetry: retry)
+                  : AppEmptyState(
+                      icon: Icons.person_off_outlined,
+                      title: "Couldn't load profile",
+                      subtitle:
+                          "Something went wrong while loading this profile.",
+                      actionLabel: "Try Again",
+                      onAction: retry,
+                    ),
+            );
+          }
+
           if (state is UserDetailsLoaded) {
             final user = state.user;
-            final photos = user.photos.map((p) => "$BASE_URL${p.photoUrl}").toList();
+            final photos = user.photos.map((p) => p.photoUrl).toList();
             final age = calculateAge(user.dob);
 
             return Scaffold(
-              backgroundColor: const Color(0xFFFAF3E7),
+              backgroundColor: AppColors.background,
               appBar: AppBar(
-                title: Text(user.fullname), // ✅ Dynamic user name title assignment
-                centerTitle: true,
-                elevation: 0,
+                title: Text(user.fullname),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.creamDeep,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: user.isOnline
+                                    ? Colors.green
+                                    : AppColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              user.isOnline ? "Online" : "Offline",
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textDark,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              bottomNavigationBar: SafeArea(
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(top: BorderSide(color: AppColors.border)),
+                  ),
+                  child: ElevatedButton.icon(
+                    onPressed: () => _startChat(user.id, user.fullname),
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: const Text("Start Conversation"),
+                  ),
+                ),
               ),
               body: SingleChildScrollView(
                 child: Column(
@@ -182,140 +190,143 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
                     PhotoCarousel(photos: photos),
 
                     Padding(
-                      padding: const EdgeInsets.all(16.0),
+                      padding: const EdgeInsets.all(18),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // ---------- Name Header ----------
-                          Text(
-                            user.fullname,
-                            style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  age > 0
+                                      ? "${user.fullname}, $age"
+                                      : user.fullname,
+                                  style: const TextStyle(
+                                    fontSize: 28,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.textDark,
+                                    fontFamilyFallback: AppColors.serif,
+                                  ),
+                                ),
+                              ),
+                              if (user.isVerified)
+                                const Icon(
+                                  Icons.verified,
+                                  color: AppColors.accent,
+                                  size: 26,
+                                ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
 
-                          // ---------- Core Profile Pills Breakdown ----------
                           Wrap(
                             spacing: 8,
                             runSpacing: 8,
                             children: [
-                              _buildProfileChip(Icons.person, "${user.gender} • $age Yrs"),
-                              _buildProfileChip(Icons.location_on, user.country ?? "India", iconColor: const Color(0xFF800020)),
-                              if (user.lookingFor != null && user.lookingFor!.isNotEmpty)
-                                _buildProfileChip(Icons.search, "Looking for: ${user.lookingFor}"),
-                              if (user.maritalStatus != null && user.maritalStatus!.isNotEmpty)
-                                _buildProfileChip(Icons.favorite_border, user.maritalStatus!),
+                              if (user.gender.isNotEmpty)
+                                _buildProfileChip(
+                                  Icons.person_outline,
+                                  user.gender,
+                                ),
+                              _buildProfileChip(
+                                Icons.location_on_outlined,
+                                user.country ?? "India",
+                              ),
+                              if (user.lookingFor?.trim().isNotEmpty == true)
+                                _buildProfileChip(
+                                  Icons.favorite_border,
+                                  user.lookingFor!,
+                                ),
+                              if (user.maritalStatus?.trim().isNotEmpty == true)
+                                _buildProfileChip(
+                                  Icons.auto_awesome_outlined,
+                                  user.maritalStatus!,
+                                ),
                             ],
                           ),
-                          const SizedBox(height: 20),
+                          const SizedBox(height: 18),
 
-                          // ---------- ABOUT ----------
-                          if (user.about != null && user.about!.trim().isNotEmpty) ...[
-                            const Text("About", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.about!, style: const TextStyle(fontSize: 16, color: Colors.black87)),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // ---------- JOB TITLE ----------
-                          if (user.jobTitle?.trim().isNotEmpty == true) ...[
-                            const Text("Job Title", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.jobTitle!, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // ---------- EDUCATION ----------
-                          if (user.education?.trim().isNotEmpty == true) ...[
-                            const Text("Education", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.education!, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // ---------- HOBBIES ----------
-                          if (user.hobbies?.trim().isNotEmpty == true) ...[
-                            const Text("Hobbies", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.hobbies!, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // ---------- INTERESTS ----------
-                          if (user.interests?.trim().isNotEmpty == true) ...[
-                            const Text("Interests", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.interests!, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 16),
-                          ],
-
-                          // ---------- HEIGHT & WEIGHT ----------
-                          if (user.height != null || user.weight != null) ...[
-                            const Text("Body Details", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(
-                              "Height: ${user.height ?? '-'} cm\nWeight: ${user.weight ?? '-'} kg",
-                              style: const TextStyle(fontSize: 16),
+                          if (user.about?.trim().isNotEmpty == true) ...[
+                            _promptCard(
+                              label: "ABOUT ME",
+                              body: user.about!,
+                              isSerif: true,
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                           ],
 
-                          // ---------- LIFESTYLE ----------
-                          if (user.smoking != null || user.drinking != null) ...[
-                            const Text("Lifestyle", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(
-                              "Smoking: ${user.smoking ?? '-'}\nDrinking: ${user.drinking ?? '-'}",
-                              style: const TextStyle(fontSize: 16),
+                          if (user.relationshipGoal?.trim().isNotEmpty ==
+                              true) ...[
+                            _promptCard(
+                              label: "RELATIONSHIP GOAL",
+                              body: user.relationshipGoal!,
+                              isSerif: true,
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
                           ],
 
-                          // ---------- RELATIONSHIP GOAL ----------
-                          if (user.relationshipGoal?.trim().isNotEmpty == true) ...[
-                            const Text("Relationship Goal", style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                            const SizedBox(height: 6),
-                            Text(user.relationshipGoal!, style: const TextStyle(fontSize: 16)),
-                            const SizedBox(height: 24),
-                          ],
-
-                          // ========== ⭐ CHAT BUTTON AT THE END ==========
-                          SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF800020),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                                elevation: 2,
-                              ),
-                              icon: const Icon(Icons.chat, color: Colors.white),
-                              label: const Text(
-                                  "Start Conversation",
-                                  style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)
-                              ),
-                              onPressed: () async {
-                                print("CHAT BUTTON CLICKED");
-                                final prefs = await SharedPreferences.getInstance();
-                                final currentUserId = prefs.getInt('userId');
-
-                                if (currentUserId != null) {
-                                  Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => ChatScreen(
-                                        currentUserId: currentUserId,
-                                        receiverId: user.id,
-                                        receiverName: user.fullname,
-                                      ),
-                                    ),
-                                  );
-                                } else {
-                                  print("User session token not verified");
-                                }
-                              },
+                          if (user.jobTitle?.trim().isNotEmpty == true ||
+                              user.education?.trim().isNotEmpty == true) ...[
+                            _sectionCard(
+                              title: "Work & Education",
+                              icon: Icons.work_outline,
+                              children: [
+                                if (user.jobTitle?.trim().isNotEmpty == true)
+                                  _detailRow("Role", user.jobTitle!),
+                                if (user.education?.trim().isNotEmpty == true)
+                                  _detailRow("Education", user.education!),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 20),
+                            const SizedBox(height: 14),
+                          ],
+
+                          if (user.hobbies?.trim().isNotEmpty == true ||
+                              user.interests?.trim().isNotEmpty == true) ...[
+                            _sectionCard(
+                              title: "Hobbies & Interests",
+                              icon: Icons.interests_outlined,
+                              children: [
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 8,
+                                  children: [
+                                    ...?user.hobbies
+                                        ?.split(',')
+                                        .map((e) => e.trim())
+                                        .where((e) => e.isNotEmpty)
+                                        .map(_tagChip),
+                                    ...?user.interests
+                                        ?.split(',')
+                                        .map((e) => e.trim())
+                                        .where((e) => e.isNotEmpty)
+                                        .map(_tagChip),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                          ],
+
+                          if (user.height != null ||
+                              user.weight != null ||
+                              user.smoking != null ||
+                              user.drinking != null) ...[
+                            _sectionCard(
+                              title: "Vitals & Lifestyle",
+                              icon: Icons.spa_outlined,
+                              children: [
+                                if (user.height != null)
+                                  _detailRow("Height", "${user.height} cm"),
+                                if (user.weight != null)
+                                  _detailRow("Weight", "${user.weight} kg"),
+                                if (user.smoking?.trim().isNotEmpty == true)
+                                  _detailRow("Smoking", user.smoking!),
+                                if (user.drinking?.trim().isNotEmpty == true)
+                                  _detailRow("Drinking", user.drinking!),
+                              ],
+                            ),
+                            const SizedBox(height: 20),
+                          ],
                         ],
                       ),
                     ),
@@ -325,9 +336,9 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
             );
           }
 
-          // 3. Handling Fallback State Layout
           return Scaffold(
-            appBar: AppBar(title: const Text("Error")),
+            backgroundColor: AppColors.background,
+            appBar: AppBar(title: const Text("Profile")),
             body: const Center(child: Text("Something went wrong")),
           );
         },
@@ -335,318 +346,153 @@ class _UserDetailsScreenState extends State<UserDetailsScreen> {
     );
   }
 
-  Widget _buildProfileChip(IconData icon, String label, {Color iconColor = Colors.black54}) {
+  Widget _promptCard({
+    required String label,
+    required String body,
+    bool isSerif = false,
+  }) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.grey.shade300, width: 1),
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, size: 16, color: iconColor),
-          const SizedBox(width: 6),
           Text(
             label,
-            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black87),
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.9,
+              color: AppColors.textMuted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            body,
+            style: TextStyle(
+              fontSize: isSerif ? 19 : 15.5,
+              height: 1.4,
+              fontWeight: isSerif ? FontWeight.w600 : FontWeight.w500,
+              color: AppColors.textDark,
+              fontFamilyFallback: isSerif ? AppColors.serif : null,
+            ),
           ),
         ],
       ),
     );
   }
 
+  Widget _sectionCard({
+    required String title,
+    required IconData icon,
+    required List<Widget> children,
+  }) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: AppColors.textMuted,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const Spacer(),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: const TextStyle(
+                color: AppColors.textDark,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tagChip(String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.creamDeep,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      child: Text(
+        label,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: AppColors.textDark,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProfileChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 15, color: AppColors.primary),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textDark,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
-
-//28/5/2026
-
-// class UserDetailsScreen extends StatefulWidget {
-//   final int userId;
-//   const UserDetailsScreen({required this.userId});
-//
-//   @override
-//   State<UserDetailsScreen> createState() => _UserDetailsScreenState();
-// }
-//
-// class _UserDetailsScreenState extends State<UserDetailsScreen> {
-//   int calculateAge(String dob) {
-//     final birthDate = DateTime.parse(dob);
-//     final today = DateTime.now();
-//     int age = today.year - birthDate.year;
-//     PageController controller = PageController();
-//
-//     if (today.month < birthDate.month ||
-//         (today.month == birthDate.month && today.day < birthDate.day)) {
-//       age--;
-//     }
-//     return age;
-//   }
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//
-//     addProfileVisit();
-//   }
-//   Future<void> addProfileVisit() async {
-//     print("addProfileVisit called>>");
-//     try {
-//       // ✅ FIX: Use the widget parameter directly instead of ModalRoute lookups!
-//       final viewedUserId = widget.userId;
-//
-//       final prefs = await SharedPreferences.getInstance();
-//       final currentUserId = prefs.getInt("userId") ?? 0;
-//
-//       print("Comparing visitor details -> viewedUserId: $viewedUserId, currentUserId: $currentUserId");
-//
-//       // ✅ DON'T SAVE OWN PROFILE VISIT
-//       if (viewedUserId == currentUserId) {
-//         print("🚫 Blocked: Tapped on own profile, API will not be called.");
-//         return;
-//       }
-//
-//       await ApiService().post(
-//         "/api/profile-visits/add",
-//         data: {
-//           "profile_user_id": viewedUserId,
-//           "visitor_id": currentUserId,
-//         },
-//       );
-//
-//       print("✅ PROFILE VISIT SAVED SUCCESSFULLY");
-//
-//     } catch (e) {
-//       print("❌ PROFILE VISIT ERROR: $e");
-//     }
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//
-//
-//
-//     return BlocProvider(
-//       create: (_) =>
-//       UserDetailsBloc(UserRepository())..add(LoadUserDetails(widget.userId)),
-//       child: Scaffold(
-//         appBar: AppBar(title: const Text("User Details")),
-//         body: BlocBuilder<UserDetailsBloc, UserDetailsState>(
-//           builder: (context, state) {
-//             if (state is UserDetailsLoading) {
-//               return const Center(child: CircularProgressIndicator());
-//             }
-//
-//             if (state is UserDetailsLoaded) {
-//               final user = state.user;
-//               // final photos =
-//               // user.photos.map((p) => p.photoUrl).toList();
-//               final photos = user.photos
-//                   .map((p) => "$BASE_URL${p.photoUrl}")
-//                   .toList();
-//               final age = calculateAge(user.dob);
-//
-//               return SingleChildScrollView(
-//                 child: Column(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   children: [
-//                     PhotoCarousel(photos: photos),
-//
-//                     // ---------- Basic Info ----------
-//                     Padding(
-//                       padding: const EdgeInsets.all(16.0),
-//                       child: Column(
-//                         crossAxisAlignment: CrossAxisAlignment.start,
-//                         children: [
-//                           Text(user.fullname,
-//                               style: const TextStyle(
-//                                   fontSize: 26,
-//                                   fontWeight: FontWeight.bold)),
-//                           const SizedBox(height: 6),
-//                           Text("${user.gender} • $age years",
-//                               style:
-//                               const TextStyle(color: Colors.grey)),
-//                           const SizedBox(height: 20),
-//
-//                           // ---------- ABOUT ----------
-//                           if (user.about != null && user.about!.trim().isNotEmpty) ...[
-//                             const Text(
-//                               "About",
-//                               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-//                             ),
-//                             const SizedBox(height: 6),
-//
-//                             Text(
-//                               user.about ?? "",
-//                               style: const TextStyle(fontSize: 16),
-//                             ),
-//
-//                             const SizedBox(height: 16),
-//                           ],
-//
-// // ---------- ACTION BUTTONS (CHAT + LIKE) ----------
-//                           Row(
-//                             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-//                             children: [
-//
-//                               // ⭐ CHAT BUTTON
-//                               ElevatedButton.icon(
-//                                 style: ElevatedButton.styleFrom(
-//                                   backgroundColor: Color(0xFF800020),
-//                                   padding: EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-//                                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-//                                 ),
-//                                 icon: Icon(Icons.chat, color: Colors.white),
-//                                 label: Text("Chat", style: TextStyle(color: Colors.white, fontSize: 16)),
-//                                 // onPressed: () {
-//                                 //   print("CHAT BUTTON CLICKED");
-//                                 //
-//                                 //   final authState = context.read<AuthBloc>().state;
-//                                 //
-//                                 //   if (authState is AuthSuccess) {
-//                                 //     print("AUTH SUCCESS: ${authState.data}");
-//                                 //
-//                                 //     final currentUserId = authState.data["userId"];
-//                                 //     print("Logged in user ID: $currentUserId");
-//                                 //
-//                                 //     Navigator.push(
-//                                 //       context,
-//                                 //       MaterialPageRoute(
-//                                 //         builder: (_) => ChatScreen(
-//                                 //           currentUserId: currentUserId,
-//                                 //           receiverId: user.id,
-//                                 //           receiverName: user.fullname,
-//                                 //         ),
-//                                 //       ),
-//                                 //     );
-//                                 //   } else {
-//                                 //     print("User not logged in");
-//                                 //   }
-//                                 // },
-//                                   onPressed: () async {
-//                                     print("CHAT BUTTON CLICKED");
-//
-//                                     final prefs = await SharedPreferences.getInstance();
-//                                     final currentUserId = prefs.getInt('userId');
-//
-//                                     if (currentUserId != null) {
-//                                       Navigator.push(
-//                                         context,
-//                                         MaterialPageRoute(
-//                                           builder: (_) => ChatScreen(
-//                                             currentUserId: currentUserId,
-//                                             receiverId: user.id,
-//                                             receiverName: user.fullname,
-//                                           ),
-//                                         ),
-//                                       );
-//                                     } else {
-//                                       print("User not logged in");
-//                                     }
-//                                   }
-//                               )
-//                               ,
-//
-//                               // ⭐ LIKE BUTTON
-//                               // ElevatedButton.icon(
-//                               //   style: ElevatedButton.styleFrom(
-//                               //     backgroundColor: Colors.pink,
-//                               //     padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-//                               //     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
-//                               //   ),
-//                               //   icon: const Icon(Icons.favorite, color: Colors.white),
-//                               //   label: const Text("Like", style: TextStyle(color: Colors.white, fontSize: 16)),
-//                               //   onPressed: () {
-//                               //     // TODO: Call like API
-//                               //     print("Liked user: ${user.id}");
-//                               //   },
-//                               // ),
-//                             ],
-//                           ),
-//
-//                           const SizedBox(height: 24),
-//
-// // ---------- JOB TITLE ----------
-//             if (user.jobTitle?.trim().isNotEmpty == true) ...[
-//             const Text("Job Title",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(user.jobTitle ?? "", style: const TextStyle(fontSize: 16)),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- EDUCATION ----------
-//             if (user.education?.trim().isNotEmpty == true) ...[
-//             const Text("Education",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(user.education ?? "", style: const TextStyle(fontSize: 16)),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- HOBBIES ----------
-//             if (user.hobbies?.trim().isNotEmpty == true) ...[
-//             const Text("Hobbies",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(user.hobbies ?? "", style: const TextStyle(fontSize: 16)),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- INTERESTS ----------
-//             if (user.interests?.trim().isNotEmpty == true) ...[
-//             const Text("Interests",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(user.interests ?? "", style: const TextStyle(fontSize: 16)),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- HEIGHT & WEIGHT ----------
-//             if (user.height != null || user.weight != null) ...[
-//             const Text("Details",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(
-//             "Height: ${user.height ?? '-'} cm\n"
-//             "Weight: ${user.weight ?? '-'} kg",
-//             style: const TextStyle(fontSize: 16),
-//             ),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- LIFESTYLE ----------
-//             if (user.smoking != null || user.drinking != null) ...[
-//             const Text("Lifestyle",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(
-//             "Smoking: ${user.smoking ?? '-'}\n"
-//             "Drinking: ${user.drinking ?? '-'}",
-//             style: const TextStyle(fontSize: 16),
-//             ),
-//             const SizedBox(height: 16),
-//             ],
-//
-// // ---------- RELATIONSHIP GOAL ----------
-//             if (user.relationshipGoal?.trim().isNotEmpty == true) ...[
-//             const Text("Relationship Goal",
-//             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-//             const SizedBox(height: 6),
-//             Text(user.relationshipGoal ?? "", style: const TextStyle(fontSize: 16)),
-//             ],
-//
-//                       ]),
-//                     ),
-//                   ],
-//                 ),
-//               );
-//             }
-//
-//             return const Center(child: Text("Something went wrong"));
-//           },
-//         ),
-//       ),
-//     );
-//   }
-// }

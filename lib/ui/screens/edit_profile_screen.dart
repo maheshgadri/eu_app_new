@@ -1,23 +1,18 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
-
-
-import 'package:flutter/material.dart';
-import '../../models/user.dart';
-import '../../common/constants.dart';
-import '../../services/api_service.dart';
-
-import 'package:flutter/material.dart';
-import '../../models/user.dart';
-import '../../common/constants.dart';
-import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
 
 class EditProfileScreen extends StatefulWidget {
+  const EditProfileScreen({super.key});
+
   @override
-  _EditProfileScreenState createState() => _EditProfileScreenState();
+  State<EditProfileScreen> createState() => _EditProfileScreenState();
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
@@ -25,30 +20,44 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   final _formKey = GlobalKey<FormState>();
 
   late TextEditingController nameController;
+  late TextEditingController aboutController;
+  late TextEditingController jobController;
+  late TextEditingController educationController;
+  late TextEditingController hobbiesController;
+  late TextEditingController interestsController;
+  late TextEditingController goalController;
 
-  // 🔄 State Variables for Dropdowns & DOB Calendar
   DateTime? selectedDob;
   String? selectedCountry;
   String? selectedHeight;
   String? selectedWeight;
   bool _initialized = false;
+  bool _saving = false;
 
-  // 🌍 Country Options Array
-  final List<String> _countries = [
-    "India", "United States", "United Kingdom", "Canada", "Australia",
-    "Germany", "France", "United Arab Emirates", "Saudi Arabia", "Singapore",
-    "Malaysia", "Nepal", "Bangladesh", "Sri Lanka", "Pakistan", "New Zealand"
+  final List<String> _countries = const [
+    "India",
+    "United States",
+    "United Kingdom",
+    "Canada",
+    "Australia",
+    "Germany",
+    "France",
+    "United Arab Emirates",
+    "Saudi Arabia",
+    "Singapore",
+    "Malaysia",
+    "Nepal",
+    "Bangladesh",
+    "Sri Lanka",
+    "Pakistan",
+    "New Zealand"
   ];
 
-  // 📏 Helper to build Heights (120 cm to 220 cm)
-  List<String> _generateHeights() {
-    return List.generate(101, (index) => "${120 + index} cm");
-  }
+  List<String> _generateHeights() =>
+      List.generate(101, (index) => "${120 + index} cm");
 
-  // ⚖️ Helper to build Weights (30 kg to 200 kg)
-  List<String> _generateWeights() {
-    return List.generate(171, (index) => "${30 + index} kg");
-  }
+  List<String> _generateWeights() =>
+      List.generate(171, (index) => "${30 + index} kg");
 
   @override
   void didChangeDependencies() {
@@ -58,16 +67,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       user = ModalRoute.of(context)!.settings.arguments as User;
 
       nameController = TextEditingController(text: user.fullname);
+      aboutController = TextEditingController(text: user.about ?? '');
+      jobController = TextEditingController(text: user.jobTitle ?? '');
+      educationController = TextEditingController(text: user.education ?? '');
+      hobbiesController = TextEditingController(text: user.hobbies ?? '');
+      interestsController = TextEditingController(text: user.interests ?? '');
+      goalController =
+          TextEditingController(text: user.relationshipGoal ?? '');
 
-      // ✅ Initialize the Date of Birth from the user's existing string data
       try {
         selectedDob = DateTime.parse(user.dob);
       } catch (_) {
-        selectedDob = DateTime(2000, 1, 1); // safe fallback layout
+        selectedDob = DateTime(2000, 1, 1);
       }
 
-      // Assign initial dropdown states directly from current user properties
-      selectedCountry = _countries.contains(user.country) ? user.country : "India";
+      selectedCountry =
+          _countries.contains(user.country) ? user.country : "India";
       selectedHeight = user.height != null ? "${user.height} cm" : null;
       selectedWeight = user.weight != null ? "${user.weight} kg" : null;
 
@@ -78,10 +93,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     nameController.dispose();
+    aboutController.dispose();
+    jobController.dispose();
+    educationController.dispose();
+    hobbiesController.dispose();
+    interestsController.dispose();
+    goalController.dispose();
     super.dispose();
   }
 
-  // Dynamic Age Calculator for UI text updating
   int calculateAge(DateTime birthDate) {
     final today = DateTime.now();
     int age = today.year - birthDate.year;
@@ -93,42 +113,69 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> saveProfile() async {
-    if (!_formKey.currentState!.validate() || selectedHeight == null || selectedWeight == null || selectedDob == null) {
+    if (!_formKey.currentState!.validate() ||
+        selectedHeight == null ||
+        selectedWeight == null ||
+        selectedDob == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Please fill all properties")),
+        const SnackBar(content: Text("Please fill all required fields")),
       );
       return;
     }
 
-    // Strip units to parse clean integers for your backend fields
-    final rawHeight = int.tryParse(selectedHeight!.replaceAll(RegExp(r'[^0-9]'), ''));
-    final rawWeight = int.tryParse(selectedWeight!.replaceAll(RegExp(r'[^0-9]'), ''));
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
+    }
+
+    final rawHeight =
+        int.tryParse(selectedHeight!.replaceAll(RegExp(r'[^0-9]'), ''));
+    final rawWeight =
+        int.tryParse(selectedWeight!.replaceAll(RegExp(r'[^0-9]'), ''));
 
     final body = {
       "fullname": nameController.text.trim(),
-      "dob": selectedDob.toString().split(" ")[0], // ✅ Extracts clean 'YYYY-MM-DD'
+      "dob": selectedDob.toString().split(" ")[0],
       "country": selectedCountry,
       "height": rawHeight,
       "weight": rawWeight,
+      "about": aboutController.text.trim(),
+      "job_title": jobController.text.trim(),
+      "education": educationController.text.trim(),
+      "hobbies": hobbiesController.text.trim(),
+      "interests": interestsController.text.trim(),
+      "relationship_goal": goalController.text.trim(),
     };
 
+    setState(() => _saving = true);
     try {
-      await ApiService().put(
-        "/api/users/${user.id}",
-        data: body,
-      );
-
+      await ApiService().put("/api/users/${user.id}", data: body);
+      if (!mounted) return;
       Navigator.pop(context, true);
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Failed to update profile: $e")),
-      );
+      if (!mounted) return;
+      if (ConnectivityService.isNetworkError(e)) {
+        showOfflineSnackBar(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text("Failed to update profile: $e")),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
   Future<void> deletePhoto(int photoId) async {
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
+    }
     try {
       await ApiService().delete("/photos/$photoId");
+      if (!mounted) return;
       setState(() {
         user.photos.removeWhere((p) => p.id == photoId);
       });
@@ -136,39 +183,84 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         const SnackBar(content: Text("Photo deleted")),
       );
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Delete failed")),
-      );
+      if (!mounted) return;
+      if (ConnectivityService.isNetworkError(e)) {
+        showOfflineSnackBar(context);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Delete failed")),
+        );
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF3E7),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Edit Profile"),
-        elevation: 0,
         actions: [
-          IconButton(
-            icon: const Icon(Icons.save),
-            onPressed: saveProfile,
-          )
+          TextButton(
+            onPressed: _saving ? null : saveProfile,
+            child: const Text("Save"),
+          ),
         ],
       ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: ElevatedButton(
+            onPressed: _saving ? null : saveProfile,
+            child: _saving
+                ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text("Save Changes"),
+          ),
+        ),
+      ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(18),
         child: Form(
           key: _formKey,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // ================= PHOTOS SECTION =================
-              const Text(
-                "Photos",
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Photos",
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textDark,
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pushNamed(
+                        context,
+                        '/upload',
+                        arguments: {'userId': user.id, 'onboarding': false},
+                      );
+                    },
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 16),
+                    label: const Text("Add Photos"),
+                  ),
+                ],
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -183,9 +275,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   return Stack(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: Image.network(
-                          "$BASE_URL${photo.photoUrl}",
+                        borderRadius: BorderRadius.circular(14),
+                        child: CachedNetworkImage(
+                          imageUrl: "$BASE_URL${photo.photoUrl}",
                           width: double.infinity,
                           height: double.infinity,
                           fit: BoxFit.cover,
@@ -199,10 +291,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(5),
                             decoration: const BoxDecoration(
-                              color: Colors.red,
+                              color: Colors.black87,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(Icons.delete, color: Colors.white, size: 18),
+                            child: const Icon(
+                              Icons.close,
+                              color: Colors.white,
+                              size: 15,
+                            ),
                           ),
                         ),
                       ),
@@ -211,138 +307,110 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 },
               ),
 
-              const SizedBox(height: 25),
+              const SizedBox(height: 22),
 
-              // ================= PROFILE DETAILS SECTION =================
               const Text(
-                "Profile Details",
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                "Basic Info",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
 
-              // Name Field
               TextFormField(
                 controller: nameController,
                 decoration: const InputDecoration(
                   labelText: "Name",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.person),
+                  prefixIcon: Icon(Icons.person_outline),
                 ),
-                validator: (val) => val == null || val.isEmpty ? "Name cannot be empty" : null,
+                validator: (val) =>
+                    val == null || val.isEmpty ? "Name cannot be empty" : null,
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // 🌍 Country Dropdown
-              // DropdownButtonFormField<String>(
-              //   value: selectedCountry,
-              //   decoration: const InputDecoration(
-              //     labelText: "Country",
-              //     border: OutlineInputBorder(),
-              //     prefixIcon: Icon(Icons.location_on),
-              //   ),
-              //   items: _countries.map((country) {
-              //     return DropdownMenuItem(value: country, child: Text(country));
-              //   }).toList(),
-              //   onChanged: (v) => setState(() => selectedCountry = v),
-              // ),
-
-              // 🌍 Country (Read Only from DB)
               TextFormField(
                 initialValue: user.country ?? "India",
                 readOnly: true,
                 decoration: const InputDecoration(
                   labelText: "Country",
-                  border: OutlineInputBorder(),
-                  prefixIcon: Icon(Icons.location_on),
+                  prefixIcon: Icon(Icons.location_on_outlined),
                 ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // 📏 ⚖️ Height & Weight Dropdown Row Combination
               Row(
                 children: [
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: selectedHeight,
-                      decoration: const InputDecoration(
-                        labelText: "Height",
-                        border: OutlineInputBorder(),
-                      ),
+                      initialValue: selectedHeight,
+                      decoration: const InputDecoration(labelText: "Height"),
                       hint: const Text("Select"),
-                      items: _generateHeights().map((h) {
-                        return DropdownMenuItem(value: h, child: Text(h));
-                      }).toList(),
+                      items: _generateHeights()
+                          .map(
+                              (h) => DropdownMenuItem(value: h, child: Text(h)))
+                          .toList(),
                       onChanged: (v) => setState(() => selectedHeight = v),
                     ),
                   ),
-                  const SizedBox(width: 16),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: DropdownButtonFormField<String>(
-                      value: selectedWeight,
-                      decoration: const InputDecoration(
-                        labelText: "Weight",
-                        border: OutlineInputBorder(),
-                      ),
+                      initialValue: selectedWeight,
+                      decoration: const InputDecoration(labelText: "Weight"),
                       hint: const Text("Select"),
-                      items: _generateWeights().map((w) {
-                        return DropdownMenuItem(value: w, child: Text(w));
-                      }).toList(),
+                      items: _generateWeights()
+                          .map(
+                              (w) => DropdownMenuItem(value: w, child: Text(w)))
+                          .toList(),
                       onChanged: (v) => setState(() => selectedWeight = v),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-              // ✅ INTERACTIVE DOB CALENDAR BUTTON ROW
-              const Padding(
-                padding: EdgeInsets.only(left: 4, bottom: 6),
-                child: Text(
-                  "Date of Birth",
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Colors.black54),
-                ),
-              ),
               InkWell(
+                borderRadius: BorderRadius.circular(16),
                 onTap: () async {
                   final pickedDate = await showDatePicker(
                     context: context,
                     initialDate: selectedDob ?? DateTime(2000, 1, 1),
                     firstDate: DateTime(1960),
-                    lastDate: DateTime.now(),
+                    lastDate: DateTime(DateTime.now().year - 18,
+                        DateTime.now().month, DateTime.now().day),
                   );
                   if (pickedDate != null) {
-                    setState(() {
-                      selectedDob = pickedDate;
-                    });
+                    setState(() => selectedDob = pickedDate);
                   }
                 },
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 15),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade400),
-                    borderRadius: BorderRadius.circular(4),
-                    color: Colors.white,
+                    color: AppColors.surface,
+                    border: Border.all(color: AppColors.border),
+                    borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     children: [
-                      const Icon(Icons.calendar_today, color: Color(0xFF800020), size: 20),
+                      const Icon(
+                        Icons.calendar_today,
+                        color: AppColors.accent,
+                        size: 20,
+                      ),
                       const SizedBox(width: 12),
-                      // Text(
-                      //   selectedDob == null
-                      //       ? "Select Date of Birth"
-                      //       : "${selectedDob!.toString().split(" ")[0]}  •  (${calculateAge(selectedDob!)} Years Old)",
-                      //   style: const TextStyle(fontSize: 16, color: Colors.black87, fontWeight: FontWeight.w500),
-                      // ),
                       Text(
                         selectedDob == null
                             ? "Select Date of Birth"
                             : "${selectedDob!.day.toString().padLeft(2, '0')}/"
-                            "${selectedDob!.month.toString().padLeft(2, '0')}/"
-                            "${selectedDob!.year}"
-                            "  •  (${calculateAge(selectedDob!)} Years Old)",
+                                "${selectedDob!.month.toString().padLeft(2, '0')}/"
+                                "${selectedDob!.year}"
+                                " • ${calculateAge(selectedDob!)} yrs",
                         style: const TextStyle(
-                          fontSize: 16,
-                          color: Colors.black87,
+                          fontSize: 15,
+                          color: AppColors.textDark,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -351,24 +419,75 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 ),
               ),
 
-              const SizedBox(height: 32),
-
-              // Save Button
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF800020),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
-                  onPressed: saveProfile,
-                  child: const Text(
-                    "Save Changes",
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white),
-                  ),
+              const SizedBox(height: 24),
+              const Text(
+                "About & Story",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
                 ),
               ),
+              const SizedBox(height: 12),
+
+              TextFormField(
+                controller: aboutController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: "About Me",
+                  hintText: "Write something genuine about yourself...",
+                  prefixIcon: Icon(Icons.notes_rounded),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextFormField(
+                controller: goalController,
+                decoration: const InputDecoration(
+                  labelText: "Relationship Goal",
+                  hintText: "e.g., Long-term partner, meaningful connection",
+                  prefixIcon: Icon(Icons.favorite_border),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextFormField(
+                controller: jobController,
+                decoration: const InputDecoration(
+                  labelText: "Job Title",
+                  prefixIcon: Icon(Icons.work_outline),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextFormField(
+                controller: educationController,
+                decoration: const InputDecoration(
+                  labelText: "Education",
+                  prefixIcon: Icon(Icons.school_outlined),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextFormField(
+                controller: hobbiesController,
+                decoration: const InputDecoration(
+                  labelText: "Hobbies (comma separated)",
+                  hintText: "Coffee, Travel, Reading",
+                  prefixIcon: Icon(Icons.local_cafe_outlined),
+                ),
+              ),
+              const SizedBox(height: 14),
+
+              TextFormField(
+                controller: interestsController,
+                decoration: const InputDecoration(
+                  labelText: "Interests (comma separated)",
+                  hintText: "Music, Cinema, Fitness",
+                  prefixIcon: Icon(Icons.interests_outlined),
+                ),
+              ),
+              const SizedBox(height: 24),
             ],
           ),
         ),
@@ -376,251 +495,3 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
   }
 }
-// class EditProfileScreen extends StatefulWidget {
-//   @override
-//   _EditProfileScreenState createState() => _EditProfileScreenState();
-// }
-//
-// class _EditProfileScreenState extends State<EditProfileScreen> {
-//   late User user;
-//   final _formKey = GlobalKey<FormState>();
-//
-//   late TextEditingController nameController;
-//   late TextEditingController emailController;
-//   late TextEditingController ageController;
-//
-//   @override
-//   void didChangeDependencies() {
-//     super.didChangeDependencies();
-//     user = ModalRoute.of(context)!.settings.arguments as User;
-//
-//     nameController = TextEditingController(text: user.fullname);
-//     emailController = TextEditingController(text: user.email);
-//     ageController = TextEditingController(
-//       text: calculateAge(user.dob).toString(),
-//     );
-//
-//
-//   }
-//
-//
-//   Future<void> saveProfile() async {
-//     final body = {
-//       "fullname": nameController.text,
-//       "email": emailController.text,
-//       "age": ageController.text,
-//     };
-//     // await ApiService().put(
-//     //   "/api/user/update/${user.id}",
-//     //   data: body,
-//     // );
-//
-//     await ApiService().put(
-//       "/api/users/${user.id}",
-//       data: body,
-//     );
-//
-//
-//     Navigator.pop(context);  // Go back to ProfileScreen
-//   }
-//
-//   int calculateAge(String dob) {
-//     final birthDate = DateTime.parse(dob);
-//     final today = DateTime.now();
-//
-//     int age = today.year - birthDate.year;
-//
-//     if (today.month < birthDate.month ||
-//         (today.month == birthDate.month && today.day < birthDate.day)) {
-//       age--;
-//     }
-//
-//     return age;
-//   }
-//
-//   Future<void> deletePhoto(int photoId) async {
-//     try {
-//       await ApiService().delete("/photos/$photoId");
-//
-//       setState(() {
-//         user.photos.removeWhere((p) => p.id == photoId);
-//       });
-//
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         SnackBar(content: Text("Photo deleted")),
-//       );
-//
-//     } catch (e) {
-//       print(e);
-//
-//       ScaffoldMessenger.of(context).showSnackBar(
-//         SnackBar(content: Text("Delete failed")),
-//       );
-//     }
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       appBar: AppBar(
-//         title: Text("Edit Profile"),
-//         actions: [
-//           IconButton(
-//             icon: Icon(Icons.save),
-//             onPressed: saveProfile,
-//           )
-//         ],
-//       ),
-//       body: SingleChildScrollView(
-//         padding: EdgeInsets.all(16),
-//         child: Form(
-//           key: _formKey,
-//           child: Column(
-//             crossAxisAlignment: CrossAxisAlignment.start,
-//             children: [
-//
-//               // PHOTOS SECTION
-//               Text(
-//                 "Photos",
-//                 style: TextStyle(
-//                   fontSize: 20,
-//                   fontWeight: FontWeight.bold,
-//                 ),
-//               ),
-//
-//               SizedBox(height: 12),
-//
-//               GridView.builder(
-//                 shrinkWrap: true,
-//                 physics: NeverScrollableScrollPhysics(),
-//                 itemCount: user.photos.length,
-//                 gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-//                   crossAxisCount: 3,
-//                   crossAxisSpacing: 8,
-//                   mainAxisSpacing: 8,
-//                 ),
-//                 itemBuilder: (context, index) {
-//                   final photo = user.photos[index];
-//
-//                   return Stack(
-//                     children: [
-//
-//                       // PHOTO
-//                       ClipRRect(
-//                         borderRadius: BorderRadius.circular(12),
-//                         child: Image.network(
-//                           "${BASE_URL}${photo.photoUrl}",
-//                           width: double.infinity,
-//                           height: double.infinity,
-//                           fit: BoxFit.cover,
-//                         ),
-//                       ),
-//
-//                       // DELETE BUTTON
-//                       Positioned(
-//                         top: 5,
-//                         right: 5,
-//                         child: GestureDetector(
-//                           onTap: () => deletePhoto(photo.id),
-//
-//                           child: Container(
-//                             padding: EdgeInsets.all(5),
-//                             decoration: BoxDecoration(
-//                               color: Colors.red,
-//                               shape: BoxShape.circle,
-//                             ),
-//                             child: Icon(
-//                               Icons.delete,
-//                               color: Colors.white,
-//                               size: 18,
-//                             ),
-//                           ),
-//                         ),
-//                       ),
-//                     ],
-//                   );
-//                 },
-//               ),
-//
-//               SizedBox(height: 25),
-//
-//               // PROFILE SECTION
-//               Text(
-//                 "Profile Details",
-//                 style: TextStyle(
-//                   fontSize: 20,
-//                   fontWeight: FontWeight.bold,
-//                 ),
-//               ),
-//
-//               SizedBox(height: 16),
-//
-//               TextFormField(
-//                 controller: nameController,
-//                 decoration: InputDecoration(
-//                   labelText: "Name",
-//                   border: OutlineInputBorder(),
-//                 ),
-//               ),
-//
-//               SizedBox(height: 16),
-//
-//               TextFormField(
-//                 controller: emailController,
-//                 decoration: InputDecoration(
-//                   labelText: "Email",
-//                   border: OutlineInputBorder(),
-//                 ),
-//               ),
-//
-//               SizedBox(height: 16),
-//
-//               TextFormField(
-//                 controller: ageController,
-//                 decoration: InputDecoration(
-//                   labelText: "Age",
-//                   border: OutlineInputBorder(),
-//                 ),
-//                 keyboardType: TextInputType.number,
-//               ),
-//
-//               SizedBox(height: 30),
-//
-//               SizedBox(
-//                 width: double.infinity,
-//                 height: 50,
-//                 child: ElevatedButton(
-//                   onPressed: saveProfile,
-//                   child: Text("Save Profile"),
-//                 ),
-//               ),
-//             ],
-//           ),
-//         ),
-//       ),
-//       // body: Padding(
-//       //   padding: EdgeInsets.all(16),
-//       //   child: Form(
-//       //     key: _formKey,
-//       //     child: Column(
-//       //       children: [
-//       //         TextFormField(
-//       //           controller: nameController,
-//       //           decoration: InputDecoration(labelText: "Name"),
-//       //         ),
-//       //         TextFormField(
-//       //           controller: emailController,
-//       //           decoration: InputDecoration(labelText: "Email"),
-//       //         ),
-//       //         TextFormField(
-//       //           controller: ageController,
-//       //           decoration: InputDecoration(labelText: "Age"),
-//       //           keyboardType: TextInputType.number,
-//       //         ),
-//       //       ],
-//       //     ),
-//       //   ),
-//       // ),
-//     );
-//   }
-// }

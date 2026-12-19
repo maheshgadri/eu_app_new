@@ -1,137 +1,89 @@
-import '../theme/app_theme.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../common/constants.dart';
-import '../screens/user_details_screen.dart';
-import '../widgets/photo_carousel.dart';
 import '../../models/user.dart';
+import '../../services/connectivity_service.dart';
+import '../screens/chat_screen.dart';
+import '../screens/user_details_screen.dart';
+import '../theme/app_theme.dart';
+import 'app_states.dart';
 
-// class UserCard extends StatelessWidget {
-//   final User user;
-//   UserCard(this.user);
-//   @override Widget build(BuildContext context) {
-//     final photos = user.photos.map((p)=>p.photoUrl).toList();
-//     return Card(
-//       margin: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-//       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-//       child: Column(children: [
-//         PhotoCarousel(photos: photos),
-//         ListTile(
-//           title: Text(user.fullname),
-//           subtitle: Text("${user.gender} • ${user.dob}"),
-//         ),
-//       ]),
-//     );
-//   }
-// }
-// class UserCard extends StatelessWidget {
-//   final User user;
-//   UserCard(this.user);
-//
-//   int calculateAge(String dob) {
-//     final birthDate = DateTime.parse(dob);
-//     final today = DateTime.now();
-//
-//     int age = today.year - birthDate.year;
-//
-//     if (today.month < birthDate.month ||
-//         (today.month == birthDate.month && today.day < birthDate.day)) {
-//       age--;
-//     }
-//
-//     return age;
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final photos = user.photos.map((p) => p.photoUrl).toList();
-//     final age = calculateAge(user.dob);
-//
-//     return Card(
-//       margin: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-//       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-//       child: Column(
-//         children: [
-//           PhotoCarousel(photos: photos),
-//           ListTile(
-//             title: Text(user.fullname),
-//             subtitle: Text("${user.gender} • $age years"),
-//           ),
-//         ],
-//       ),
-//     );
-//   }
-// }
-
-// class UserCard extends StatelessWidget {
-//   final User user;
-//   UserCard(this.user);
-//
-//   int calculateAge(String dob) {
-//     final birthDate = DateTime.parse(dob);
-//     final today = DateTime.now();
-//     int age = today.year - birthDate.year;
-//
-//     if (today.month < birthDate.month ||
-//         (today.month == birthDate.month && today.day < birthDate.day)) {
-//       age--;
-//     }
-//     return age;
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     final photos = user.photos.map((p) => p.photoUrl).toList();
-//     final age = calculateAge(user.dob);
-//
-//     return GestureDetector(
-//       onTap: () {
-//         Navigator.push(
-//           context,
-//           MaterialPageRoute(
-//             builder: (_) => UserDetailsScreen(userId: user.id),
-//           ),
-//         );
-//       },
-//       child: Card(
-//         margin: EdgeInsets.symmetric(vertical: 8, horizontal: 12),
-//         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-//         child: Column(
-//           children: [
-//             PhotoCarousel(photos: photos),
-//             ListTile(
-//               title: Text(user.fullname),
-//               subtitle: Text("${user.gender} • $age years"),
-//             ),
-//           ],
-//         ),
-//       ),
-//     );
-//   }
-// }
-
-class UserCard extends StatelessWidget {
+class UserCard extends StatefulWidget {
   final User user;
 
-  UserCard(this.user);
+  const UserCard(this.user, {super.key});
+
+  @override
+  State<UserCard> createState() => _UserCardState();
+}
+
+class _UserCardState extends State<UserCard> {
+  int _photoIndex = 0;
 
   int calculateAge(String dob) {
-    final birthDate = DateTime.parse(dob);
-    final today = DateTime.now();
-
-    int age = today.year - birthDate.year;
-
-    if (today.month < birthDate.month ||
-        (today.month == birthDate.month &&
-            today.day < birthDate.day)) {
-      age--;
+    try {
+      final birthDate = DateTime.parse(dob);
+      final today = DateTime.now();
+      int age = today.year - birthDate.year;
+      if (today.month < birthDate.month ||
+          (today.month == birthDate.month && today.day < birthDate.day)) {
+        age--;
+      }
+      return age;
+    } catch (_) {
+      return 0;
     }
-
-    return age;
   }
 
-  Widget _infoChip(IconData icon, String text) {
+  void _cyclePhoto(bool forward) {
+    final total = widget.user.photos.length;
+    if (total <= 1) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (forward) {
+        _photoIndex = (_photoIndex + 1) % total;
+      } else {
+        _photoIndex = (_photoIndex - 1 + total) % total;
+      }
+    });
+  }
+
+  Future<void> _openChat() async {
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected && mounted) {
+      showOfflineSnackBar(context);
+      return;
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserId = prefs.getInt('userId');
+    if (!mounted || currentUserId == null) return;
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          currentUserId: currentUserId,
+          receiverId: widget.user.id,
+          receiverName: widget.user.fullname,
+        ),
+      ),
+    );
+  }
+
+  void _openDetails() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => UserDetailsScreen(userId: widget.user.id),
+      ),
+    );
+  }
+
+  Widget _vitalPill(IconData icon, String text) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
       decoration: BoxDecoration(
         color: AppColors.creamDeep,
         borderRadius: BorderRadius.circular(20),
@@ -139,13 +91,13 @@ class UserCard extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 16, color: AppColors.primary),
+          Icon(icon, size: 14, color: AppColors.primary),
           const SizedBox(width: 5),
           Text(
             text,
             style: const TextStyle(
               color: AppColors.textDark,
-              fontSize: 13.5,
+              fontSize: 12.5,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -156,72 +108,176 @@ class UserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.user;
     final photos = user.photos;
     final age = calculateAge(user.dob);
-    print(
-      "${user.fullname} -> isVerified = ${user.isVerified}",
-    );
-    return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => UserDetailsScreen(userId: user.id),
-          ),
-        );
-      },
-      child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          color: AppColors.surface,
-          borderRadius: BorderRadius.circular(26),
-          border: Border.all(color: AppColors.border),
-          boxShadow: [
-            BoxShadow(
-              color: AppColors.primary.withOpacity(0.14),
-              blurRadius: 22,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+    final safeIndex = photos.isEmpty ? 0 : _photoIndex % photos.length;
 
-            /// MAIN PHOTO + NAME OVERLAY
-            ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(26),
-              ),
-              child: SizedBox(
-                height: 340,
-                width: double.infinity,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    photos.isNotEmpty
-                        ? Image.network(
-                            "$BASE_URL${photos.first.photoUrl}",
-                            fit: BoxFit.cover,
-                          )
-                        : Image.asset(
-                            "assets/default_user.png",
-                            fit: BoxFit.cover,
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primary.withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // HERO PHOTO WITH STORY BARS + LEFT/RIGHT PHOTO TAP
+          ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
+            child: SizedBox(
+              height: 390,
+              width: double.infinity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  photos.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: "$BASE_URL${photos[safeIndex].photoUrl}",
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => Container(
+                            color: AppColors.creamDeep,
+                            child: const Center(
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: AppColors.primary,
+                              ),
+                            ),
                           ),
-                    // dark burgundy fade for readable text
+                          errorWidget: (_, __, ___) => Container(
+                            color: AppColors.creamDeep,
+                            child: const Center(
+                              child: Icon(
+                                Icons.person_outline,
+                                size: 64,
+                                color: AppColors.textMuted,
+                              ),
+                            ),
+                          ),
+                        )
+                      : Image.asset(
+                          "assets/default_user.png",
+                          fit: BoxFit.cover,
+                        ),
+
+                  // Tap zones for flipping photos cleanly
+                  if (photos.length > 1)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: () => _cyclePhoto(false),
+                          ),
+                        ),
+                        Expanded(
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.translucent,
+                            onTap: () => _cyclePhoto(true),
+                          ),
+                        ),
+                      ],
+                    )
+                  else
+                    GestureDetector(
+                      behavior: HitTestBehavior.translucent,
+                      onTap: _openDetails,
+                    ),
+
+                  // Top story indicator bars
+                  if (photos.length > 1)
                     Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
+                      top: 12,
+                      left: 14,
+                      right: 14,
+                      child: IgnorePointer(
+                        child: Row(
+                          children: List.generate(photos.length, (i) {
+                            final active = i == safeIndex;
+                            return Expanded(
+                              child: Container(
+                                height: 3.5,
+                                margin: EdgeInsets.only(
+                                  right: i < photos.length - 1 ? 5 : 0,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? Colors.white
+                                      : Colors.white.withValues(alpha: 0.35),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                              ),
+                            );
+                          }),
+                        ),
+                      ),
+                    ),
+
+                  // Online badge
+                  Positioned(
+                    top: photos.length > 1 ? 26 : 14,
+                    right: 14,
+                    child: IgnorePointer(
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 40, 18, 16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: user.isOnline
+                                    ? Colors.greenAccent
+                                    : Colors.grey[400],
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              user.isOnline ? "Online" : "Offline",
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  // Bottom dark gradient scrim + name
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: GestureDetector(
+                      onTap: _openDetails,
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(18, 48, 18, 16),
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
                             colors: [
                               Colors.transparent,
-                              AppColors.primaryDark.withOpacity(0.92),
+                              Colors.black.withValues(alpha: 0.72),
                             ],
                           ),
                         ),
@@ -229,7 +285,9 @@ class UserCard extends StatelessWidget {
                           children: [
                             Expanded(
                               child: Text(
-                                "${user.fullname}, $age",
+                                age > 0
+                                    ? "${user.fullname}, $age"
+                                    : user.fullname,
                                 style: const TextStyle(
                                   fontSize: 26,
                                   fontWeight: FontWeight.w700,
@@ -252,120 +310,73 @@ class UserCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                    // online badge
-                    Positioned(
-                      top: 14,
-                      right: 14,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.45),
-                          borderRadius: BorderRadius.circular(20),
+                  ),
+                ],
+              ),
+            ),
+          ),
+
+          // VITALS + ACTIONS
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (user.gender.isNotEmpty)
+                      _vitalPill(Icons.person_outline, user.gender),
+                    _vitalPill(
+                      Icons.location_on_outlined,
+                      user.country ?? "India",
+                    ),
+                    if (user.lookingFor != null && user.lookingFor!.isNotEmpty)
+                      _vitalPill(Icons.favorite_border, user.lookingFor!),
+                    if (user.maritalStatus != null &&
+                        user.maritalStatus!.isNotEmpty)
+                      _vitalPill(
+                        Icons.auto_awesome_outlined,
+                        user.maritalStatus!,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _openDetails,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: user.isOnline
-                                    ? Colors.greenAccent
-                                    : Colors.grey[400],
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              user.isOnline ? "Online" : "Offline",
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
+                        child: const Text("View Profile"),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _openChat,
+                        icon: const Icon(Icons.chat_bubble_outline, size: 17),
+                        label: const Text("Say Hi"),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 44),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
                         ),
                       ),
                     ),
                   ],
                 ),
-              ),
+              ],
             ),
-
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-
-                  /// GENDER + COUNTRY CHIPS
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _infoChip(Icons.person_outline, user.gender),
-                      _infoChip(Icons.location_on_rounded,
-                          user.country ?? "India"),
-                    ],
-                  ),
-                  SizedBox(height: 14),
-
-                  /// SMALL PHOTOS
-                  if (photos.length > 1)
-                    SizedBox(
-                      height: 90,
-                      child: ListView.builder(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: photos.length > 4
-                            ? 4
-                            : photos.length - 1,
-                        itemBuilder: (context, index) {
-
-                          final photo = photos[index + 1];
-
-                          /// LAST BOX WITH +COUNT
-                          if (index == 3 && photos.length > 4) {
-                            return Container(
-                              width: 90,
-                              margin: EdgeInsets.only(right: 8),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                color: Colors.black87,
-                              ),
-                              child: Center(
-                                child: Text(
-                                  "+${photos.length - 4}",
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 24,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                            );
-                          }
-
-                          return Container(
-                            width: 90,
-                            margin: EdgeInsets.only(right: 8),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: Image.network(
-                                "$BASE_URL${photo.photoUrl}",
-                                fit: BoxFit.cover,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

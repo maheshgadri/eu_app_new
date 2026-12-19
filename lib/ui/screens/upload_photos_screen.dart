@@ -1,39 +1,42 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../blocs/photo/photo_bloc.dart';
 import '../../blocs/photo/photo_event.dart';
 import '../../blocs/photo/photo_state.dart';
-import 'dart:io';
-
-
-import 'dart:io';
-
-import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-
-
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
+import '../widgets/onboarding_progress.dart';
 
 class UploadPhotosScreen extends StatefulWidget {
+  const UploadPhotosScreen({super.key});
+
   @override
   State<UploadPhotosScreen> createState() => _UploadPhotosScreenState();
 }
 
 class _UploadPhotosScreenState extends State<UploadPhotosScreen> {
   final ImagePicker _picker = ImagePicker();
-
-  List<File> _images = [];
+  final List<File> _images = [];
 
   int? userId;
-  bool onboarding = false; // true when coming from the Google sign-in flow
+  bool onboarding = false;
+  bool _argsLoaded = false;
 
   @override
-  void didChangeDependencies() async {
+  void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_argsLoaded) return;
+    _argsLoaded = true;
+    _resolveArgs();
+  }
 
+  Future<void> _resolveArgs() async {
     final arg = ModalRoute.of(context)?.settings.arguments;
 
     if (arg is Map) {
@@ -48,16 +51,17 @@ class _UploadPhotosScreenState extends State<UploadPhotosScreen> {
   }
 
   Future<void> pickImages() async {
-    final List<XFile>? picked = await _picker.pickMultiImage(
+    final List<XFile> picked = await _picker.pickMultiImage(
       imageQuality: 75,
     );
 
-    if (picked != null) {
+    if (picked.isNotEmpty) {
       setState(() {
-        _images = picked
-            .take(3)
-            .map((e) => File(e.path))
-            .toList();
+        for (final x in picked) {
+          if (_images.length < 3) {
+            _images.add(File(x.path));
+          }
+        }
       });
     }
   }
@@ -68,301 +72,230 @@ class _UploadPhotosScreenState extends State<UploadPhotosScreen> {
     });
   }
 
-  void upload() {
+  Future<void> upload() async {
     if (_images.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Please select photos first"),
-        ),
+        const SnackBar(content: Text("Please select at least 1 photo")),
       );
       return;
     }
 
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
+    }
+
+    if (userId == null) {
+      final prefs = await SharedPreferences.getInstance();
+      userId = prefs.getInt('userId') ?? 1;
+    }
+
+    if (!mounted) return;
     BlocProvider.of<PhotoBloc>(context).add(
       UploadPhotosRequested(userId!, _images, replace: onboarding),
+    );
+  }
+
+  Widget _photoSlot(int index) {
+    final hasFile = index < _images.length;
+    final isMain = index == 0;
+
+    return GestureDetector(
+      onTap: hasFile ? null : pickImages,
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: hasFile
+                ? (isMain ? AppColors.accent : AppColors.border)
+                : AppColors.border,
+            width: hasFile && isMain ? 2 : 1.2,
+          ),
+        ),
+        child: hasFile
+            ? Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.file(_images[index], fit: BoxFit.cover),
+                  ),
+                  if (isMain)
+                    Positioned(
+                      left: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          "MAIN",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: GestureDetector(
+                      onTap: () => removeImage(index),
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: const BoxDecoration(
+                          color: Colors.black87,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.close,
+                          color: Colors.white,
+                          size: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: const BoxDecoration(
+                      color: AppColors.creamDeep,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      color: AppColors.primary,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    isMain ? "Main Photo" : "Photo ${index + 1}",
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textMuted,
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF3E7),
-
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         elevation: 0,
         centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        title: const Text(
-          "Upload Photos",
-          style: TextStyle(
-            color: Color(0xFF800020),
-            fontWeight: FontWeight.bold,
+        title: const Text("Your Photos"),
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: BlocConsumer<PhotoBloc, PhotoState>(
+            listener: (ctx, state) {
+              if (state is PhotoUploaded) {
+                if (onboarding) {
+                  Navigator.pushReplacementNamed(
+                    context,
+                    '/selfie-verification',
+                    arguments: {'userId': userId, 'onboarding': true},
+                  );
+                } else {
+                  Navigator.pushReplacementNamed(
+                    context,
+                    '/feed',
+                    arguments: userId,
+                  );
+                }
+              } else if (state is PhotoFailure) {
+                if (ConnectivityService.isNetworkError(state.error)) {
+                  showOfflineSnackBar(context);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(state.error)),
+                  );
+                }
+              }
+            },
+            builder: (ctx, state) {
+              final loading = state is PhotoLoading;
+              return ElevatedButton(
+                onPressed: loading ? null : upload,
+                child: loading
+                    ? const SizedBox(
+                        height: 22,
+                        width: 22,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: Colors.white,
+                        ),
+                      )
+                    : Text(
+                        _images.isEmpty
+                            ? "Upload Photos"
+                            : "Continue (${_images.length}/3)",
+                      ),
+              );
+            },
           ),
         ),
       ),
-
       body: SafeArea(
-        child: Padding(
+        child: ListView(
           padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-
-              /// HEADER
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Colors.black12,
-                      blurRadius: 10,
-                      offset: Offset(0, 4),
-                    )
-                  ],
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1E4CF),
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.photo_library_rounded,
-                        size: 42,
-                        color: Color(0xFF800020),
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    const Text(
-                      "Add Your Best Photos",
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF800020),
-                      ),
-                    ),
-
-                    const SizedBox(height: 8),
-
-                    Text(
-                      "Upload up to 3 photos to complete your profile and get more matches.",
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.grey.shade700,
-                        fontSize: 14,
-                      ),
-                    ),
-
-                    const SizedBox(height: 20),
-
-                    SizedBox(
-                      width: double.infinity,
-                      height: 52,
-                      child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF800020),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                        ),
-                        onPressed: pickImages,
-                        icon: const Icon(Icons.add_a_photo, color: Colors.white),
-                        label: const Text(
-                          "Choose Photos",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+          children: [
+            if (onboarding) ...[
+              const OnboardingProgress(
+                step: 2,
+                title: "Add your best photos",
+                subtitle:
+                    "Your Main Photo is compared with your live selfie for verification.",
               ),
-
-              const SizedBox(height: 24),
-
-              const Text(
-                "Selected Photos",
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF800020),
-                ),
-              ),
-
-              const SizedBox(height: 14),
-
-              Expanded(
-                child: _images.isEmpty
-                    ? Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Color(0xFFF1E4CF),
-                    ),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.image_not_supported_outlined,
-                        size: 60,
-                        color: Colors.grey.shade400,
-                      ),
-
-                      const SizedBox(height: 12),
-
-                      Text(
-                        "No photos selected",
-                        style: TextStyle(
-                          color: Colors.grey.shade600,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-                    : GridView.builder(
-                  itemCount: _images.length,
-                  gridDelegate:
-                  const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    crossAxisSpacing: 14,
-                    mainAxisSpacing: 14,
-                  ),
-                  itemBuilder: (context, index) {
-                    return Stack(
-                      children: [
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(18),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Colors.black12,
-                                blurRadius: 8,
-                                offset: Offset(0, 3),
-                              )
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(18),
-                            child: Image.file(
-                              _images[index],
-                              width: double.infinity,
-                              height: double.infinity,
-                              fit: BoxFit.cover,
-                            ),
-                          ),
-                        ),
-
-                        Positioned(
-                          top: 8,
-                          right: 8,
-                          child: GestureDetector(
-                            onTap: () => removeImage(index),
-                            child: Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: const BoxDecoration(
-                                color: Colors.red,
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.close,
-                                color: Colors.white,
-                                size: 18,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  },
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              BlocConsumer<PhotoBloc, PhotoState>(
-                listener: (ctx, state) {
-                  if (state is PhotoUploaded) {
-                    if (onboarding) {
-                      // Next onboarding step: selfie verification
-                      Navigator.pushReplacementNamed(
-                        context,
-                        '/selfie-verification',
-                        arguments: {'userId': userId, 'onboarding': true},
-                      );
-                    } else {
-                      Navigator.pushReplacementNamed(
-                        context,
-                        '/feed',
-                        arguments: userId,
-                      );
-                    }
-                  }
-
-                  else if (state is PhotoFailure) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text(state.error)),
-                    );
-                  }
-                },
-
-                builder: (ctx, state) {
-
-                  if (state is PhotoLoading) {
-                    return Container(
-                      width: double.infinity,
-                      height: 55,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF800020),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: const Center(
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                        ),
-                      ),
-                    );
-                  }
-
-                  return SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF800020),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: upload,
-                      child: const Text(
-                        "Upload Photos",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
+              const SizedBox(height: 18),
             ],
-          ),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 3,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
+                childAspectRatio: 0.78,
+              ),
+              itemBuilder: (_, index) => _photoSlot(index),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: _images.length >= 3 ? null : pickImages,
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: Text(
+                _images.length >= 3 ? "Maximum 3 photos added" : "Choose Photos",
+              ),
+            ),
+          ],
         ),
       ),
     );

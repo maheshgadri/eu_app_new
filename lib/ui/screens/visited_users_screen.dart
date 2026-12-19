@@ -1,32 +1,24 @@
-import 'package:eufl/ui/screens/user_details_screen.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
-
-
-import 'package:flutter/material.dart';
-import '../../common/constants.dart';
-import '../../services/api_service.dart';
-
-import 'package:flutter/material.dart';
-import '../../common/constants.dart';
-import '../../services/api_service.dart';
-import 'user_details_screen.dart'; // ✅ Imported your user details screen component file
-
-import 'package:flutter/material.dart';
-import '../../common/constants.dart';
-import '../../models/user.dart'; // ✅ Imports your structured User model class
-import '../../services/api_service.dart';
-import 'user_details_screen.dart'; // ✅ Imports your updated UserDetailsScreen component
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
+import 'user_details_screen.dart';
 
 class VisitedUsersScreen extends StatefulWidget {
   final int userId;
+  final bool embedded;
+  final VoidCallback? onVisitedCleared;
+
   const VisitedUsersScreen({
     super.key,
     required this.userId,
+    this.embedded = false,
+    this.onVisitedCleared,
   });
 
   @override
@@ -36,6 +28,8 @@ class VisitedUsersScreen extends StatefulWidget {
 class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
   List dynamicVisits = [];
   bool loading = true;
+  bool hasError = false;
+  bool isOfflineError = false;
 
   @override
   void initState() {
@@ -44,29 +38,43 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
   }
 
   Future<void> loadVisits() async {
+    if (mounted) {
+      setState(() {
+        loading = true;
+        hasError = false;
+        isOfflineError = false;
+      });
+    }
     try {
       final res = await ApiService().get(
         "/api/profile-visits/${widget.userId}",
       );
+      if (!mounted) return;
       setState(() {
         dynamicVisits = res.data ?? [];
         loading = false;
       });
+      if (dynamicVisits.isNotEmpty) {
+        ApiService()
+            .put("/api/profile-visits/mark-seen/${widget.userId}")
+            .then((_) => widget.onVisitedCleared?.call(), onError: (_) {});
+      }
     } catch (e) {
-      print("Error fetching profile visitors: $e");
+      if (!mounted) return;
       setState(() {
         loading = false;
+        hasError = true;
+        isOfflineError = ConnectivityService.isNetworkError(e) ||
+            ConnectivityService().isOffline.value;
       });
     }
   }
 
-  // Helper method to calculate age dynamically from the parsed User object
   int calculateAge(String dob) {
     try {
       final birthDate = DateTime.parse(dob);
       final today = DateTime.now();
       int age = today.year - birthDate.year;
-
       if (today.month < birthDate.month ||
           (today.month == birthDate.month && today.day < birthDate.day)) {
         age--;
@@ -77,166 +85,163 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
     }
   }
 
-  // Helper to format timestamps cleanly into "time ago" relative strings
   String timeAgo(String? dateStr) {
     if (dateStr == null) return "Just now";
     try {
       final visitTime = DateTime.parse(dateStr).toLocal();
       final diff = DateTime.now().difference(visitTime);
-      if (diff.inMinutes < 1) {
-        return "Just now";
-      }
-      if (diff.inMinutes < 60) {
-        return "${diff.inMinutes} min ago";
-      }
-      if (diff.inHours < 24) {
-        return "${diff.inHours} hr ago";
-      }
-      return "${diff.inDays} days ago";
-    } catch (e) {
-      return "Sometime ago";
+      if (diff.inMinutes < 1) return "Just now";
+      if (diff.inMinutes < 60) return "${diff.inMinutes}m ago";
+      if (diff.inHours < 24) return "${diff.inHours}h ago";
+      return "${diff.inDays}d ago";
+    } catch (_) {
+      return "Recently";
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFFAF3E7),
-      appBar: AppBar(
-        elevation: 0,
-        centerTitle: true,
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        title: const Text(
-          "Visited My Page",
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF800020),
-          ),
-        ),
-      ),
-      body: loading
-          ? const Center(
-        child: CircularProgressIndicator(color: Color(0xFF800020)),
-      )
-          : dynamicVisits.isEmpty
-          ? Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
-            const SizedBox(height: 12),
-            Text(
-              "No visitors yet",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-                color: Colors.grey[600],
-              ),
+  Widget _buildBody() {
+    if (loading) return const ListSkeleton();
+
+    if (hasError) {
+      if (isOfflineError) {
+        return NoInternetView(onRetry: loadVisits);
+      }
+      return AppEmptyState(
+        icon: Icons.error_outline,
+        title: "Couldn't load visitors",
+        subtitle: "Please try again in a moment.",
+        actionLabel: "Retry",
+        onAction: loadVisits,
+      );
+    }
+
+    if (dynamicVisits.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: loadVisits,
+        child: ListView(
+          children: const [
+            SizedBox(height: 110),
+            AppEmptyState(
+              icon: Icons.visibility_outlined,
+              title: "No visitors yet",
+              subtitle:
+                  "When someone views your profile, they’ll show up right here.",
             ),
           ],
         ),
-      )
-          : ListView.builder(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      );
+    }
+
+    return RefreshIndicator(
+      color: AppColors.primary,
+      onRefresh: loadVisits,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
         itemCount: dynamicVisits.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 10),
         itemBuilder: (context, index) {
           final item = dynamicVisits[index];
-
-          // ✅ 1. Check if visitor map data exists
           if (item["visitor"] == null) return const SizedBox.shrink();
 
-          // ✅ 2. Pass the nested map data strictly into your User class parser!
-          final User visitor = User.fromJson(Map<String, dynamic>.from(item["visitor"]));
-
-          // ✅ 3. Safely grab the first photo out of your instantiated model object
-          String? photoUrl = visitor.photos.isNotEmpty ? visitor.photos.first.photoUrl : null;
+          final User visitor =
+              User.fromJson(Map<String, dynamic>.from(item["visitor"]));
+          final String? photoUrl =
+              visitor.photos.isNotEmpty ? visitor.photos.first.photoUrl : null;
+          final age = calculateAge(visitor.dob);
 
           return Container(
-            margin: const EdgeInsets.symmetric(vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 2),
-                ),
-              ],
+              color: AppColors.surface,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: AppColors.border),
             ),
             child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              leading: Container(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFF1E4CF), width: 2),
-                ),
-                child: CircleAvatar(
-                  radius: 28,
-                  backgroundColor: Colors.grey[200],
-                  backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
-                      ? NetworkImage("$BASE_URL$photoUrl")
-                      : const AssetImage("assets/default_user.png") as ImageProvider,
-                ),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              leading: Stack(
+                children: [
+                  CircleAvatar(
+                    radius: 27,
+                    backgroundColor: AppColors.creamDeep,
+                    backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
+                        ? CachedNetworkImageProvider("$BASE_URL$photoUrl")
+                        : const AssetImage("assets/default_user.png")
+                            as ImageProvider,
+                  ),
+                  if (visitor.isOnline)
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 13,
+                        height: 13,
+                        decoration: BoxDecoration(
+                          color: Colors.green,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                        ),
+                      ),
+                    ),
+                ],
               ),
-              title: Text(
-                visitor.fullname.isNotEmpty ? visitor.fullname : "Anonymous User",
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 16,
-                ),
+              title: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      visitor.fullname.isNotEmpty
+                          ? (age > 0
+                              ? "${visitor.fullname}, $age"
+                              : visitor.fullname)
+                          : "Member",
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: AppColors.textDark,
+                      ),
+                    ),
+                  ),
+                  if (visitor.isVerified)
+                    const Icon(
+                      Icons.verified,
+                      color: AppColors.accent,
+                      size: 18,
+                    ),
+                ],
               ),
               subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                padding: const EdgeInsets.only(top: 4),
+                child: Row(
                   children: [
-                    Row(
-                      children: [
-                        Icon(Icons.cake, size: 14, color: Colors.grey[600]),
-                        const SizedBox(width: 4),
-                        // ✅ 4. Read data cleanly from the object properties
-                        Text(
-                          "${calculateAge(visitor.dob)} yrs",
-                          style: TextStyle(color: Colors.grey[800], fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                        const SizedBox(width: 12),
-                        Icon(Icons.location_on, size: 14, color: const Color(0xFF800020)),
-                        const SizedBox(width: 4),
-                        // ✅ Reads country value handled by your model factory defaults
-                        Text(
-                          visitor.country ?? "India",
-                          style: TextStyle(color: Colors.grey[800], fontSize: 13, fontWeight: FontWeight.w500),
-                        ),
-                      ],
+                    const Icon(
+                      Icons.location_on_outlined,
+                      size: 14,
+                      color: AppColors.textMuted,
                     ),
-                    const SizedBox(height: 6),
-                    Text(
-                      timeAgo(item["createdAt"]),
-                      style: const TextStyle(
-                        color: Color(0xFF800020),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        "${visitor.country ?? 'India'} • ${timeAgo(item['createdAt'])}",
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: AppColors.textMuted,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              trailing: Icon(
-                Icons.arrow_forward_ios,
-                size: 14,
-                color: Colors.grey[400],
+              trailing: const Icon(
+                Icons.chevron_right_rounded,
+                color: AppColors.textMuted,
               ),
               onTap: () {
-                // ✅ Push to your newly structured UserDetailsScreen with the strict integer ID
                 Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => UserDetailsScreen(
-                      userId: visitor.id,
-                    ),
+                    builder: (_) => UserDetailsScreen(userId: visitor.id),
                   ),
                 );
               },
@@ -246,211 +251,16 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
       ),
     );
   }
-}
 
-// class VisitedUsersScreen extends StatefulWidget {
-//   final int userId;
-//   const VisitedUsersScreen({
-//     super.key,
-//     required this.userId,
-//   });
-//
-//   @override
-//   State<VisitedUsersScreen> createState() => _VisitedUsersScreenState();
-// }
-//
-// class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
-//   List dynamicVisits = [];
-//   bool loading = true;
-//
-//   @override
-//   void initState() {
-//     super.initState();
-//     loadVisits();
-//   }
-//
-//   Future<void> loadVisits() async {
-//     try {
-//       // Points directly to: app.use("/api/profile-visits", profileVisitRoutes);
-//       final res = await ApiService().get(
-//         "/api/profile-visits/${widget.userId}",
-//       );
-//       setState(() {
-//         dynamicVisits = res.data ?? [];
-//         loading = false;
-//       });
-//     } catch (e) {
-//       print("Error fetching profile visitors: $e");
-//       setState(() {
-//         loading = false;
-//       });
-//     }
-//   }
-//
-//   String timeAgo(String? dateStr) {
-//     if (dateStr == null) return "Just now";
-//     try {
-//       final visitTime = DateTime.parse(dateStr).toLocal();
-//       final diff = DateTime.now().difference(visitTime);
-//       if (diff.inMinutes < 1) {
-//         return "Just now";
-//       }
-//       if (diff.inMinutes < 60) {
-//         return "${diff.inMinutes} min ago";
-//       }
-//       if (diff.inHours < 24) {
-//         return "${diff.inHours} hr ago";
-//       }
-//       return "${diff.inDays} days ago";
-//     } catch (e) {
-//       return "Sometime ago";
-//     }
-//   }
-//
-//   @override
-//   Widget build(BuildContext context) {
-//     return Scaffold(
-//       backgroundColor: const Color(0xFFFAF3E7),
-//       appBar: AppBar(
-//         elevation: 0,
-//         centerTitle: true,
-//         backgroundColor: Colors.white,
-//         foregroundColor: Colors.black,
-//         title: const Text(
-//           "Visited My Page",
-//           style: TextStyle(
-//             fontSize: 22,
-//             fontWeight: FontWeight.bold,
-//             color: Color(0xFF800020),
-//           ),
-//         ),
-//       ),
-//       body: loading
-//           ? const Center(
-//         child: CircularProgressIndicator(color: Color(0xFF800020)),
-//       )
-//           : dynamicVisits.isEmpty
-//           ? Center(
-//         child: Column(
-//           mainAxisAlignment: MainAxisAlignment.center,
-//           children: [
-//             Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
-//             const SizedBox(height: 12),
-//             Text(
-//               "No visitors yet",
-//               style: TextStyle(
-//                 fontSize: 16,
-//                 fontWeight: FontWeight.w500,
-//                 color: Colors.grey[600],
-//               ),
-//             ),
-//           ],
-//         ),
-//       )
-//           : ListView.builder(
-//         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-//         itemCount: dynamicVisits.length,
-//         itemBuilder: (context, index) {
-//           final item = dynamicVisits[index];
-//           final visitor = item["visitor"];
-//
-//           if (visitor == null) return const SizedBox.shrink();
-//
-//           // Safely extract the profile image URL
-//           String? photoUrl;
-//           if (visitor["photos"] != null && (visitor["photos"] as List).isNotEmpty) {
-//             photoUrl = visitor["photos"][0]["photo_url"];
-//           }
-//
-//           return Container(
-//             margin: const EdgeInsets.symmetric(vertical: 6),
-//             decoration: BoxDecoration(
-//               color: Colors.white,
-//               borderRadius: BorderRadius.circular(14),
-//               boxShadow: const [
-//                 BoxShadow(
-//                   color: Colors.black12,
-//                   blurRadius: 6,
-//                   offset: Offset(0, 2),
-//                 ),
-//               ],
-//             ),
-//             child: ListTile(
-//               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-//               leading: Container(
-//                 decoration: BoxDecoration(
-//                   shape: BoxShape.circle,
-//                   border: Border.all(color: const Color(0xFFF1E4CF), width: 2),
-//                 ),
-//                 child: CircleAvatar(
-//                   radius: 28,
-//                   backgroundColor: Colors.grey[200],
-//                   backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
-//                       ? NetworkImage("$BASE_URL$photoUrl")
-//                       : const AssetImage("assets/default_user.png") as ImageProvider,
-//                 ),
-//               ),
-//               title: Text(
-//                 visitor["fullname"] ?? "Anonymous User",
-//                 style: const TextStyle(
-//                   fontWeight: FontWeight.bold,
-//                   fontSize: 16,
-//                 ),
-//               ),
-//               subtitle: Padding(
-//                 padding: const EdgeInsets.only(top: 4.0),
-//                 child: Column(
-//                   crossAxisAlignment: CrossAxisAlignment.start,
-//                   children: [
-//                     Row(
-//                       children: [
-//                         Icon(Icons.cake, size: 14, color: Colors.grey[600]),
-//                         const SizedBox(width: 4),
-//                         Text(
-//                           "${visitor["age"] ?? "N/A"} yrs",
-//                           style: TextStyle(color: Colors.grey[800], fontSize: 13),
-//                         ),
-//                         const SizedBox(width: 12),
-//                         Icon(Icons.location_on, size: 14, color: Colors.grey[600]),
-//                         const SizedBox(width: 4),
-//                         Text(
-//                           visitor["country"] ?? "India",
-//                           style: TextStyle(color: Colors.grey[800], fontSize: 13),
-//                         ),
-//                       ],
-//                     ),
-//                     const SizedBox(height: 6),
-//                     Text(
-//                       timeAgo(item["visited_at"]),
-//                       style: const TextStyle(
-//                         color: Color(0xFF800020),
-//                         fontSize: 12,
-//                         fontWeight: FontWeight.w500,
-//                       ),
-//                     ),
-//                   ],
-//                 ),
-//               ),
-//               trailing: Icon(
-//                 Icons.arrow_forward_ios,
-//                 size: 14,
-//                 color: Colors.grey[400],
-//               ),
-//               onTap: () {
-//                 // ✅ Directly instantiate and push UserDetailsScreen
-//                 Navigator.push(
-//                   context,
-//                   MaterialPageRoute(
-//                     builder: (_) => UserDetailsScreen(
-//                       userId: visitor["id"],
-//                     ),
-//                   ),
-//                 );
-//               },
-//             ),
-//           );
-//         },
-//       ),
-//     );
-//   }
-// }
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
+        title: const Text("Visited My Page"),
+      ),
+      body: _buildBody(),
+    );
+  }
+}

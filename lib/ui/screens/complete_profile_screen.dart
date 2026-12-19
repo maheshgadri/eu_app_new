@@ -3,14 +3,14 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 
 import '../../services/api_service.dart';
-
-import 'package:flutter/material.dart';
-import '../../services/api_service.dart';
-
-import 'package:flutter/material.dart';
-import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
+import '../widgets/onboarding_progress.dart';
 
 class CompleteProfileScreen extends StatefulWidget {
+  const CompleteProfileScreen({super.key});
+
   @override
   State<CompleteProfileScreen> createState() => _CompleteProfileScreenState();
 }
@@ -21,32 +21,32 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
   String? lookingFor;
   String? maritalStatus;
 
-  // 🔄 Converted from Controllers to State Variables
-  String? selectedCountry = "India"; // Default value
+  String? selectedCountry = "India";
   String? selectedHeight;
   String? selectedWeight;
   bool countryLoaded = false;
+  bool _saving = false;
 
-  // 🌍 Country List Array
-  final List<String> _countries = [
-    "India", "United States", "United Kingdom", "Canada", "Australia",
-    "Germany", "France", "United Arab Emirates", "Saudi Arabia", "Singapore",
-    "Malaysia", "Nepal", "Bangladesh", "Sri Lanka", "Pakistan", "New Zealand"
-    // Add any other countries you need here!
+  final List<String> _genderOptions = const ["Male", "Female", "Transgender"];
+  final List<String> _lookingForOptions = const [
+    "Relationship",
+    "Friendship",
+    "Marriage"
+  ];
+  final List<String> _maritalOptions = const [
+    "Single",
+    "Separated",
+    "Divorced",
+    "Widowed"
   ];
 
-  // 📏 Generate Height List (e.g., 120 cm to 220 cm)
-  List<String> _generateHeights() {
-    return List.generate(101, (index) => "${120 + index} cm");
-  }
+  List<String> _generateHeights() =>
+      List.generate(101, (index) => "${120 + index} cm");
 
-  // ⚖️ Generate Weight List (30 kg to 200 kg)
-  List<String> _generateWeights() {
-    return List.generate(171, (index) => "${30 + index} kg");
-  }
+  List<String> _generateWeights() =>
+      List.generate(171, (index) => "${30 + index} kg");
 
   Future<void> saveProfile(int userId) async {
-    // Validation check ensuring everything is selected
     if (gender == null ||
         dob == null ||
         lookingFor == null ||
@@ -59,10 +59,18 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       return;
     }
 
-    // Extracting pure integers from strings like "175 cm" or "70 kg"
-    final rawHeight = int.tryParse(selectedHeight!.replaceAll(RegExp(r'[^0-9]'), ''));
-    final rawWeight = int.tryParse(selectedWeight!.replaceAll(RegExp(r'[^0-9]'), ''));
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
+    }
 
+    final rawHeight =
+        int.tryParse(selectedHeight!.replaceAll(RegExp(r'[^0-9]'), ''));
+    final rawWeight =
+        int.tryParse(selectedWeight!.replaceAll(RegExp(r'[^0-9]'), ''));
+
+    setState(() => _saving = true);
     try {
       await ApiService().put(
         '/api/users/$userId',
@@ -79,54 +87,111 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
       );
 
       if (!mounted) return;
-      // Next onboarding step: profile photos, then selfie verification
       Navigator.pushReplacementNamed(
         context,
         '/upload',
         arguments: {'userId': userId, 'onboarding': true},
       );
     } on DioException catch (e) {
-      final msg = e.response?.data is Map
-          ? (e.response!.data['error'] ?? 'Error updating profile')
-          : 'Error updating profile';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(msg.toString())),
-      );
+      if (!mounted) return;
+      if (ConnectivityService.isNetworkError(e)) {
+        showOfflineSnackBar(context);
+      } else {
+        final msg = e.response?.data is Map
+            ? (e.response!.data['error'] ?? 'Error updating profile')
+            : 'Error updating profile';
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg.toString())),
+        );
+      }
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text("Error updating profile: $e")),
       );
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
   }
 
-  @override
-  void initState() {
-    super.initState();
-    loadUserCountry();
-  }
-
-  Future<void> loadUserCountry() async {
-
+  Future<void> _loadUserCountry(int userId) async {
     try {
-
-      final userId =
-      ModalRoute.of(context)?.settings.arguments as int?;
-
-      if (userId == null) return;
-
-      final res = await ApiService()
-          .get('/api/users/$userId');
-
+      final res = await ApiService().get('/api/users/$userId');
+      if (!mounted) return;
       setState(() {
-        selectedCountry =
-            res.data["country"] ?? "India";
+        selectedCountry = res.data["country"] ?? "India";
       });
+    } catch (_) {}
+  }
 
-    } catch (e) {
-
-      print("Country load error: $e");
-
-    }
+  Widget _chipSection({
+    required String title,
+    required IconData icon,
+    required List<String> options,
+    required String? selected,
+    required ValueChanged<String> onSelected,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 18, color: AppColors.primary),
+              const SizedBox(width: 8),
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.map((opt) {
+              final active = selected == opt;
+              return InkWell(
+                borderRadius: BorderRadius.circular(22),
+                onTap: () => onSelected(opt),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: active ? AppColors.primary : AppColors.background,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(
+                      color: active ? AppColors.primary : AppColors.border,
+                    ),
+                  ),
+                  child: Text(
+                    opt,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: active ? Colors.white : AppColors.textDark,
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -135,166 +200,147 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
 
     if (!countryLoaded) {
       countryLoaded = true;
-
-      Future.microtask(() async {
-
-        final userId =
-        ModalRoute.of(context)!.settings.arguments as int;
-
-        try {
-
-          final res = await ApiService()
-              .get('/api/users/$userId');
-
-          setState(() {
-            selectedCountry =
-                res.data["country"] ?? "India";
-          });
-
-        } catch (e) {
-          print(e);
-        }
-
-      });
+      Future.microtask(() => _loadUserCountry(userId));
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFFFAF3E7),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text("Complete Profile"),
         centerTitle: true,
         elevation: 0,
       ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+          decoration: const BoxDecoration(
+            color: AppColors.surface,
+            border: Border(top: BorderSide(color: AppColors.border)),
+          ),
+          child: ElevatedButton(
+            onPressed: _saving ? null : () => saveProfile(userId),
+            child: _saving
+                ? const SizedBox(
+                    height: 22,
+                    width: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: Colors.white,
+                    ),
+                  )
+                : const Text("Continue"),
+          ),
+        ),
+      ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(18),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Gender Dropdown
-            DropdownButtonFormField<String>(
-              value: gender,
-              decoration: const InputDecoration(labelText: "Gender"),
-              hint: const Text("Select Gender"),
-              items: ["Male", "Female", "Other"].map((val) {
-                return DropdownMenuItem(value: val, child: Text(val));
-              }).toList(),
-              onChanged: (v) => setState(() => gender = v),
+            const OnboardingProgress(
+              step: 1,
+              title: "Tell us about you",
+              subtitle: "This helps us show relevant matches near you.",
             ),
             const SizedBox(height: 16),
 
-            // Looking For Dropdown
-            DropdownButtonFormField<String>(
-              value: lookingFor,
-              decoration: const InputDecoration(labelText: "Looking For"),
-              hint: const Text("Looking For"),
-              items: ["Relationship", "Friendship", "Marriage"].map((val) {
-                return DropdownMenuItem(value: val, child: Text(val));
-              }).toList(),
-              onChanged: (v) => setState(() => lookingFor = v),
+            _chipSection(
+              title: "I identify as",
+              icon: Icons.person_outline,
+              options: _genderOptions,
+              selected: gender,
+              onSelected: (v) => setState(() => gender = v),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // Marital Status Dropdown
-            DropdownButtonFormField<String>(
-              value: maritalStatus,
-              decoration: const InputDecoration(labelText: "Marital Status"),
-              hint: const Text("Marital Status"),
-              items: ["Single", "Separated", "Divorced", "Widowed"].map((val) {
-                return DropdownMenuItem(value: val, child: Text(val));
-              }).toList(),
-              onChanged: (v) => setState(() => maritalStatus = v),
+            _chipSection(
+              title: "Looking for",
+              icon: Icons.favorite_border,
+              options: _lookingForOptions,
+              selected: lookingFor,
+              onSelected: (v) => setState(() => lookingFor = v),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // 🌍 Country Dropdown
-            // DropdownButtonFormField<String>(
-            //   value: selectedCountry,
-            //   decoration: const InputDecoration(labelText: "Country"),
-            //   hint: const Text("Select Country"),
-            //   items: _countries.map((val) {
-            //     return DropdownMenuItem(value: val, child: Text(val));
-            //   }).toList(),
-            //   onChanged: (v) => setState(() => selectedCountry = v),
-            // ),
+            _chipSection(
+              title: "Marital status",
+              icon: Icons.auto_awesome_outlined,
+              options: _maritalOptions,
+              selected: maritalStatus,
+              onSelected: (v) => setState(() => maritalStatus = v),
+            ),
+            const SizedBox(height: 14),
 
             Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-                vertical: 18,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
               decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
+                color: AppColors.surface,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.border),
               ),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.location_on,
-                    color: Color(0xFF800020),
-                  ),
-
+                  const Icon(Icons.location_on, color: AppColors.primary),
                   const SizedBox(width: 10),
-
                   Expanded(
                     child: Text(
                       selectedCountry ?? "India",
                       style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textDark,
                       ),
+                    ),
+                  ),
+                  const Text(
+                    "Detected",
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textMuted,
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
 
-            // 📏 ⚖️ Height & Weight Side-by-Side Dropdowns
             Row(
               children: [
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: selectedHeight,
+                    initialValue: selectedHeight,
                     decoration: const InputDecoration(labelText: "Height"),
-                    hint: const Text("Height (cm)"),
-                    items: _generateHeights().map((val) {
-                      return DropdownMenuItem(value: val, child: Text(val));
-                    }).toList(),
+                    hint: const Text("Height"),
+                    items: _generateHeights()
+                        .map((val) =>
+                            DropdownMenuItem(value: val, child: Text(val)))
+                        .toList(),
                     onChanged: (v) => setState(() => selectedHeight = v),
                   ),
                 ),
-                const SizedBox(width: 16),
+                const SizedBox(width: 12),
                 Expanded(
                   child: DropdownButtonFormField<String>(
-                    value: selectedWeight,
+                    initialValue: selectedWeight,
                     decoration: const InputDecoration(labelText: "Weight"),
-                    hint: const Text("Weight (kg)"),
-                    items: _generateWeights().map((val) {
-                      return DropdownMenuItem(value: val, child: Text(val));
-                    }).toList(),
+                    hint: const Text("Weight"),
+                    items: _generateWeights()
+                        .map((val) =>
+                            DropdownMenuItem(value: val, child: Text(val)))
+                        .toList(),
                     onChanged: (v) => setState(() => selectedWeight = v),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 14),
 
-            // Date of Birth Button
-            ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black87,
-                elevation: 1,
-                side: BorderSide(color: Colors.grey.shade400, width: 1),
-              ),
-              icon: const Icon(Icons.calendar_today, color: Color(0xFF800020)),
-              onPressed: () async {
+            InkWell(
+              borderRadius: BorderRadius.circular(18),
+              onTap: () async {
                 final picked = await showDatePicker(
                   context: context,
                   firstDate: DateTime(1950),
-                  // must be 18 or older
                   lastDate: DateTime(DateTime.now().year - 18,
                       DateTime.now().month, DateTime.now().day),
                   initialDate: DateTime(DateTime.now().year - 25,
@@ -304,34 +350,44 @@ class _CompleteProfileScreenState extends State<CompleteProfileScreen> {
                   setState(() => dob = picked);
                 }
               },
-              // label: Text(
-              //   dob == null ? "Select DOB" : "DOB: ${dob.toString().split(" ")[0]}",
-              //   style: const TextStyle(fontWeight: FontWeight.w500),
-              // ),
-              label: Text(
-                dob == null
-                    ? "Select DOB"
-                    : "DOB: "
-                    "${dob!.day.toString().padLeft(2, '0')}/"
-                    "${dob!.month.toString().padLeft(2, '0')}/"
-                    "${dob!.year}",
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppColors.border),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.calendar_today, color: AppColors.primary),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        dob == null
+                            ? "Select Date of Birth (18+)"
+                            : "DOB: "
+                                "${dob!.day.toString().padLeft(2, '0')}/"
+                                "${dob!.month.toString().padLeft(2, '0')}/"
+                                "${dob!.year}",
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 15,
+                          color: dob == null
+                              ? AppColors.textMuted
+                              : AppColors.textDark,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right,
+                      color: AppColors.textMuted,
+                    ),
+                  ],
                 ),
               ),
             ),
-            const SizedBox(height: 32),
-
-            // Submit Button
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                padding: const EdgeInsets.symmetric(vertical: 14),
-                backgroundColor: const Color(0xFF800020),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onPressed: () => saveProfile(userId),
-              child: const Text("Continue", style: TextStyle(fontSize: 16, color: Colors.white, fontWeight: FontWeight.bold)),
-            ),
+            const SizedBox(height: 20),
           ],
         ),
       ),
