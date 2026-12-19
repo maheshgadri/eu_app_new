@@ -3,6 +3,7 @@ import 'auth_event.dart';
 import 'auth_state.dart';
 import '../../repositories/auth_repository.dart';
 import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
 
 class AuthBloc extends Bloc<AuthEvent, AuthState> {
   final AuthRepository repo;
@@ -43,7 +44,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       final res = await repo.signup(e.body);
       emit(AuthSuccess(res, isSignup: true)); // ✅ important
     } catch (err) {
-      emit(AuthFailure(err.toString()));
+      if (ConnectivityService.isNetworkError(err)) {
+        emit(AuthFailure(
+            'No internet connection. Please check your network and try again.'));
+      } else {
+        emit(AuthFailure(err.toString()));
+      }
     }
   }
 
@@ -54,7 +60,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       if (res['token'] != null) api.setAuthToken(res['token']);
       emit(AuthSuccess(res)); // default false
     } catch (err) {
-      emit(AuthFailure(err.toString()));
+      if (ConnectivityService.isNetworkError(err)) {
+        emit(AuthFailure(
+            'No internet connection. Please check your network and try again.'));
+      } else {
+        emit(AuthFailure(err.toString()));
+      }
     }
   }
 }

@@ -124,7 +124,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
 import '../../common/constants.dart';
+import '../widgets/app_states.dart';
 
 
 class LoginScreen extends StatefulWidget {
@@ -135,6 +137,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  bool _googleLoading = false;
 
   void _login() async {
     print("📤 Sending login:");
@@ -197,9 +200,21 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
   Future<void> _googleLogin() async {
+    if (_googleLoading) return;
+
+    final connected = await ConnectivityService().checkConnection();
+    if (!connected) {
+      if (mounted) showOfflineSnackBar(context);
+      return;
+    }
+
+    setState(() => _googleLoading = true);
     try {
       final googleUser = await GoogleSignIn().signIn();
-      if (googleUser == null) return;
+      if (googleUser == null) {
+        if (mounted) setState(() => _googleLoading = false);
+        return;
+      }
 
       final googleAuth = await googleUser.authentication;
       final credential = GoogleAuthProvider.credential(
@@ -234,21 +249,31 @@ class _LoginScreenState extends State<LoginScreen> {
       print("❌ Google Login 401/Dio Status: ${e.response?.statusCode}");
       print("❌ Backend Response: ${e.response?.data}");
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              e.response?.data?['error'] ?? "Google sign-in failed. Please try again.",
+        if (ConnectivityService.isNetworkError(e)) {
+          showOfflineSnackBar(context);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                e.response?.data?['error'] ?? "Google sign-in failed. Please try again.",
+              ),
             ),
-          ),
-        );
+          );
+        }
       }
     } catch (e) {
       print("❌ Google Login Error: $e");
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Google sign-in failed. Please try again.")),
-        );
+        if (ConnectivityService.isNetworkError(e)) {
+          showOfflineSnackBar(context);
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text("Google sign-in failed. Please try again.")),
+          );
+        }
       }
+    } finally {
+      if (mounted) setState(() => _googleLoading = false);
     }
   }
   // Future<void> _googleLogin() async {
@@ -613,6 +638,7 @@ class _LoginScreenState extends State<LoginScreen> {
                               await _saveUserInfo(data);
 
                               await _getFcmTokenAndSend(data['userId']);
+                              if (!mounted) return;
 
                               Navigator.pushReplacementNamed(
                                 context,
@@ -659,14 +685,67 @@ class _LoginScreenState extends State<LoginScreen> {
                         const SizedBox(height: 18),
                         ],
 
-                        OutlinedButton.icon(
-                          onPressed: _googleLogin,
-                          icon: const Icon(Icons.g_mobiledata, size: 30),
-                          label: const Text("Continue with Google"),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: AppColors.textDark,
-                            side: const BorderSide(color: Color(0xFFE0E0E0)),
+                        if (_googleLoading)
+                          const SizedBox(
+                            height: 54,
+                            child: Center(
+                              child: CircularProgressIndicator(
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          )
+                        else
+                          OutlinedButton.icon(
+                            onPressed: _googleLogin,
+                            icon: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: const BoxDecoration(
+                                color: AppColors.creamDeep,
+                                shape: BoxShape.circle,
+                              ),
+                              alignment: Alignment.center,
+                              child: const Text(
+                                "G",
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                            label: const Text("Continue with Google"),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: AppColors.textDark,
+                              backgroundColor: AppColors.surface,
+                              side: const BorderSide(color: AppColors.border),
+                            ),
                           ),
+                        const SizedBox(height: 14),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(
+                              Icons.verified_user_outlined,
+                              size: 14,
+                              color: AppColors.textMuted,
+                            ),
+                            const SizedBox(width: 6),
+                            GestureDetector(
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/privacy-policy',
+                              ),
+                              child: const Text(
+                                "Verified community • Privacy Policy",
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textMuted,
+                                  decoration: TextDecoration.underline,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),

@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../common/app_keys.dart';
 import '../common/constants.dart';
+import 'connectivity_service.dart';
 
 class ApiService {
   final Dio dio;
@@ -24,7 +25,17 @@ class ApiService {
           }
           handler.next(options);
         },
+        onResponse: (response, handler) {
+          ConnectivityService().markOnline();
+          handler.next(response);
+        },
         onError: (err, handler) async {
+          if (ConnectivityService.isNetworkError(err)) {
+            ConnectivityService().markOffline();
+          } else {
+            ConnectivityService().markOnline();
+          }
+
           final status = err.response?.statusCode;
           final path = err.requestOptions.path;
           final fbUser = FirebaseAuth.instance.currentUser;
@@ -61,8 +72,15 @@ class ApiService {
     );
   }
 
-  static final ApiService _instance =
-      ApiService._internal(Dio(BaseOptions(baseUrl: BASE_URL)));
+  static final ApiService _instance = ApiService._internal(
+    Dio(
+      BaseOptions(
+        baseUrl: BASE_URL,
+        connectTimeout: const Duration(seconds: 15),
+        receiveTimeout: const Duration(seconds: 20),
+      ),
+    ),
+  );
   factory ApiService() => _instance;
 
   Future<void> _forceSignOutToLogin() async {

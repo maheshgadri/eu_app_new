@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'common/app_keys.dart';
 import 'services/api_service.dart';
 import 'ui/theme/app_theme.dart';
+import 'ui/widgets/app_states.dart';
 import 'ui/screens/login_screen.dart';
 import 'ui/screens/signup_screen.dart';
 import 'ui/screens/upload_photos_screen.dart';
@@ -125,6 +126,14 @@ class _MyAppState extends State<MyApp> {
       title: "Dating App",
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
+      builder: (context, child) {
+        return Column(
+          children: [
+            const OfflineBanner(),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        );
+      },
 
       home: const AuthGate(),
 

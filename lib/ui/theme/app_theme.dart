@@ -2,19 +2,19 @@ import 'package:flutter/material.dart';
 
 /// Central design tokens + ThemeData for the whole app.
 class AppColors {
-  static const primary = Color(0xFF800020); // burgundy
-  static const primaryDark = Color(0xFF5A0016);
-  static const primaryLight = Color(0xFFA33A52);
-  static const accent = Color(0xFFC9A66B); // warm gold
-  static const background = Color(0xFFFAF3E7); // cream
-  static const creamDeep = Color(0xFFF1E4CF);
-  static const surface = Color(0xFFFFFCF6);
-  static const border = Color(0xFFE6D5BA);
-  static const textDark = Color(0xFF3B1420);
-  static const textMuted = Color(0xFF8A6F6A);
+  static const primary = Color(0xFF7B0D2B); // velvet burgundy
+  static const primaryDark = Color(0xFF4E0619);
+  static const primaryLight = Color(0xFFA63452);
+  static const accent = Color(0xFFC9A66B); // champagne gold
+  static const background = Color(0xFFFCF9F4); // airy warm ivory
+  static const creamDeep = Color(0xFFF3ECE1);
+  static const surface = Color(0xFFFFFFFF);
+  static const border = Color(0xFFE9DFD1);
+  static const textDark = Color(0xFF1F1216); // deep espresso
+  static const textMuted = Color(0xFF7B6668);
 
   static const gradient = LinearGradient(
-    colors: [Color(0xFFA33A52), Color(0xFF800020), Color(0xFF4A0012)],
+    colors: [Color(0xFFA63452), Color(0xFF7B0D2B), Color(0xFF450415)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
@@ -73,9 +73,9 @@ class AppTheme {
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.primary,
-          foregroundColor: AppColors.background,
-          elevation: 4,
-          shadowColor: AppColors.primary.withOpacity(0.4),
+          foregroundColor: Colors.white,
+          elevation: 2,
+          shadowColor: AppColors.primary.withValues(alpha: 0.25),
           minimumSize: const Size.fromHeight(54),
           shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(28)),
@@ -112,14 +112,16 @@ class AppTheme {
       ),
       cardTheme: CardThemeData(
         color: AppColors.surface,
-        elevation: 3,
-        shadowColor: AppColors.primary.withOpacity(0.15),
+        elevation: 0,
         margin: const EdgeInsets.symmetric(vertical: 6, horizontal: 0),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: const BorderSide(color: AppColors.border),
+        ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
-        selectedColor: AppColors.primary.withOpacity(0.15),
+        backgroundColor: AppColors.surface,
+        selectedColor: AppColors.primary.withValues(alpha: 0.12),
         side: const BorderSide(color: AppColors.border),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         labelStyle: const TextStyle(color: AppColors.textDark),

@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'feed_event.dart';
 import 'feed_state.dart';
 import '../../repositories/feed_repository.dart';
+import '../../services/connectivity_service.dart';
 
 class FeedBloc extends Bloc<FeedEvent, FeedState> {
   final FeedRepository repo;
@@ -38,7 +39,12 @@ class FeedBloc extends Bloc<FeedEvent, FeedState> {
       final users = await repo.fetchFeed(e.userId);
       emit(FeedLoaded(users));
     } catch (err) {
-      emit(FeedFailure(err.toString()));
+      if (ConnectivityService.isNetworkError(err) ||
+          ConnectivityService().isOffline.value) {
+        emit(FeedFailure('offline'));
+      } else {
+        emit(FeedFailure(err.toString()));
+      }
     }
   }
 }

@@ -6,7 +6,9 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/api_service.dart';
+import '../../services/connectivity_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/app_states.dart';
 
 /// First screen of the app. Firebase keeps the Google session on the device,
 /// so if the user is still signed in we skip the login screen and send them to
@@ -18,7 +20,14 @@ class AuthGate extends StatefulWidget {
   State<AuthGate> createState() => _AuthGateState();
 }
 
-class _AuthGateState extends State<AuthGate> {
+class _AuthGateState extends State<AuthGate>
+    with SingleTickerProviderStateMixin {
+  bool _offlineBlocked = false;
+  late final AnimationController _pulseController = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat(reverse: true);
+
   @override
   void initState() {
     super.initState();
@@ -27,12 +36,22 @@ class _AuthGateState extends State<AuthGate> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _restoreSession());
   }
 
+  @override
+  void dispose() {
+    _pulseController.dispose();
+    super.dispose();
+  }
+
   void _go(String route, {Object? arguments}) {
     if (!mounted) return;
     Navigator.pushReplacementNamed(context, route, arguments: arguments);
   }
 
   Future<void> _restoreSession() async {
+    if (mounted && _offlineBlocked) {
+      setState(() => _offlineBlocked = false);
+    }
+
     final user = FirebaseAuth.instance.currentUser;
 
     // Never signed in (or signed out) -> login screen
@@ -106,15 +125,29 @@ class _AuthGateState extends State<AuthGate> {
         return;
       }
 
-      // Offline / server down: keep the user signed in and open the app
+      if (ConnectivityService.isNetworkError(e)) {
+        ConnectivityService().markOffline();
+      }
+
+      // Offline / server down: open cached feed if available, else show offline retry
       final savedId = prefs.getInt('userId');
       if (savedId != null) {
         _go('/feed', arguments: savedId);
+      } else if (mounted) {
+        setState(() => _offlineBlocked = true);
+      }
+    } catch (e) {
+      if (ConnectivityService.isNetworkError(e)) {
+        ConnectivityService().markOffline();
+        final savedId = prefs.getInt('userId');
+        if (savedId != null) {
+          _go('/feed', arguments: savedId);
+        } else if (mounted) {
+          setState(() => _offlineBlocked = true);
+        }
       } else {
         _go('/login');
       }
-    } catch (_) {
-      _go('/login');
     }
   }
 
@@ -133,11 +166,54 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    if (_offlineBlocked) {
+      return Scaffold(
+        backgroundColor: AppColors.background,
+        body: NoInternetView(onRetry: _restoreSession),
+      );
+    }
+
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(gradient: AppColors.gradient),
-        child: const Center(
-          child: Icon(Icons.favorite, color: AppColors.accent, size: 64),
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ScaleTransition(
+                scale: Tween<double>(begin: 0.94, end: 1.06).animate(
+                  CurvedAnimation(
+                    parent: _pulseController,
+                    curve: Curves.easeInOut,
+                  ),
+                ),
+                child: Container(
+                  padding: const EdgeInsets.all(22),
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.accent, width: 1.5),
+                  ),
+                  child: const Icon(
+                    Icons.favorite,
+                    color: AppColors.accent,
+                    size: 54,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Text(
+                'Eufl',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 34,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.2,
+                  fontFamilyFallback: AppColors.serif,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
