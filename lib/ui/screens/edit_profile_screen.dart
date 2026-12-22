@@ -277,7 +277,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(14),
                         child: CachedNetworkImage(
-                          imageUrl: "$BASE_URL${photo.photoUrl}",
+                          imageUrl: resolvePhotoUrl(photo.photoUrl),
                           width: double.infinity,
                           height: double.infinity,
                           fit: BoxFit.cover,

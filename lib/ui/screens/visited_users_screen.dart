@@ -165,7 +165,7 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
                     radius: 27,
                     backgroundColor: AppColors.creamDeep,
                     backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
-                        ? CachedNetworkImageProvider("$BASE_URL$photoUrl")
+                        ? CachedNetworkImageProvider(resolvePhotoUrl(photoUrl))
                         : const AssetImage("assets/default_user.png")
                             as ImageProvider,
                   ),

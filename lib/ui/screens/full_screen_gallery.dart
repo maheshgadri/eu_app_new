@@ -35,7 +35,7 @@ class _FullScreenGalleryState extends State<FullScreenGallery> {
     super.dispose();
   }
 
-  String _fixUrl(String url) => url.startsWith('http') ? url : '$BASE_URL$url';
+  String _fixUrl(String url) => resolvePhotoUrl(url);
 
   @override
   Widget build(BuildContext context) {

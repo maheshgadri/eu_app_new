@@ -23,10 +23,7 @@ class _PhotoCarouselState extends State<PhotoCarousel> {
     super.dispose();
   }
 
-  String fixUrl(String url) {
-    if (url.startsWith("http")) return url;
-    return "$BASE_URL$url";
-  }
+  String fixUrl(String url) => resolvePhotoUrl(url);
 
   @override
   Widget build(BuildContext context) {

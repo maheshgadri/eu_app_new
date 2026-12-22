@@ -203,7 +203,7 @@ class _AuthGateState extends State<AuthGate>
               ),
               const SizedBox(height: 18),
               const Text(
-                'Eufl',
+                'AsianLoveDate',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 34,

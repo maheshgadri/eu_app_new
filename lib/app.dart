@@ -123,7 +123,7 @@ class _MyAppState extends State<MyApp> {
     return MaterialApp(
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: scaffoldMessengerKey,
-      title: "Dating App",
+      title: "AsianLoveDate",
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       builder: (context, child) {
