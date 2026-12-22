@@ -332,7 +332,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   backgroundColor: AppColors.creamDeep,
                                   backgroundImage: user.photos.isNotEmpty
                                       ? CachedNetworkImageProvider(
-                                          "$BASE_URL${user.photos.first.photoUrl}",
+                                          resolvePhotoUrl(
+                                            user.photos.first.photoUrl,
+                                          ),
                                         )
                                       : const AssetImage(
                                           "assets/default_user.png",
@@ -499,7 +501,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     return ClipRRect(
                                       borderRadius: BorderRadius.circular(14),
                                       child: CachedNetworkImage(
-                                        imageUrl: "$BASE_URL${photo.photoUrl}",
+                                        imageUrl: resolvePhotoUrl(
+                                          photo.photoUrl,
+                                        ),
                                         fit: BoxFit.cover,
                                         errorWidget: (_, __, ___) => Container(
                                           color: AppColors.creamDeep,

@@ -56,7 +56,8 @@ class _SelfieVerificationScreenState extends State<SelfieVerificationScreen> {
       if (list.isNotEmpty) {
         list.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
         if (mounted) {
-          setState(() => _mainPhotoUrl = '$BASE_URL${list.first['photo_url']}');
+          final rawUrl = list.first['photo_url']?.toString() ?? '';
+          setState(() => _mainPhotoUrl = resolvePhotoUrl(rawUrl));
         }
       }
     } catch (_) {}

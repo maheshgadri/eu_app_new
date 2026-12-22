@@ -11,7 +11,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
 
     final sections = <_Section>[
       _Section("1. Who we are",
-          "${LegalConfig.companyName} (\"we\", \"us\") operates $app. This policy explains what personal data we collect, why we use it, and the choices you have. Our address: ${LegalConfig.companyAddress}. Privacy contact: ${LegalConfig.privacyEmail}."),
+          "${LegalConfig.companyName} (\"we\", \"us\") operates $app. This policy explains what personal data we collect, why we use it, and the choices you have. Website: ${LegalConfig.websiteUrl} (${LegalConfig.companyAddress}). Privacy contact: ${LegalConfig.privacyEmail}."),
       _Section("2. Who can use $app",
           "$app is only for people aged 18 or older. We do not knowingly collect data from anyone under 18. If we learn that a user is under 18, we delete the account."),
       _Section("3. Data we collect", """

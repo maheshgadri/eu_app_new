@@ -173,7 +173,7 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                     backgroundImage: (userObj.photos.isNotEmpty &&
                             userObj.photos[0].photoUrl.isNotEmpty)
                         ? CachedNetworkImageProvider(
-                            "$BASE_URL${userObj.photos[0].photoUrl}",
+                            resolvePhotoUrl(userObj.photos[0].photoUrl),
                           )
                         : const AssetImage("assets/default_user.png")
                             as ImageProvider,

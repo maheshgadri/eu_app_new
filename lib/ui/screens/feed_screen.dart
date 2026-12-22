@@ -440,7 +440,9 @@ class _FeedScreenState extends State<FeedScreen> {
                                         loggedUser
                                             .photos.first.photoUrl.isNotEmpty)
                                     ? CachedNetworkImageProvider(
-                                        "$BASE_URL${loggedUser.photos.first.photoUrl}",
+                                        resolvePhotoUrl(
+                                          loggedUser.photos.first.photoUrl,
+                                        ),
                                       )
                                     : const AssetImage(
                                         "assets/default_user.png",

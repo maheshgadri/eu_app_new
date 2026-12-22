@@ -103,6 +103,19 @@ class HelpSupportScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                const SizedBox(height: 6),
+                Row(
+                  children: const [
+                    Icon(Icons.language_outlined, color: AppColors.primary),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: SelectableText(
+                        LegalConfig.websiteUrl,
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),

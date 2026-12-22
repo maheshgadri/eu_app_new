@@ -140,7 +140,7 @@ class _UserCardState extends State<UserCard> {
                 children: [
                   photos.isNotEmpty
                       ? CachedNetworkImage(
-                          imageUrl: "$BASE_URL${photos[safeIndex].photoUrl}",
+                          imageUrl: resolvePhotoUrl(photos[safeIndex].photoUrl),
                           fit: BoxFit.cover,
                           placeholder: (_, __) => Container(
                             color: AppColors.creamDeep,
