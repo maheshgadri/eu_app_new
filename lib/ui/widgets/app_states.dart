@@ -1,5 +1,7 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../common/constants.dart';
 import '../../services/connectivity_service.dart';
 import '../theme/app_theme.dart';
 
@@ -463,4 +465,74 @@ void showOfflineSnackBar(BuildContext context, [String? message]) {
       ),
     ),
   );
+}
+
+/// Circular avatar backed by CachedNetworkImage with an initial/icon fallback.
+class UserAvatar extends StatelessWidget {
+  final Iterable<String> photoUrls;
+  final String name;
+  final double radius;
+  final Color? backgroundColor;
+
+  const UserAvatar({
+    super.key,
+    required this.photoUrls,
+    required this.name,
+    this.radius = 27,
+    this.backgroundColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final url = pickPrimaryPhotoUrl(photoUrls);
+    final bg = backgroundColor ?? AppColors.creamDeep;
+    final diameter = radius * 2;
+
+    Widget fallback() {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty) {
+        return Container(
+          width: diameter,
+          height: diameter,
+          color: bg,
+          alignment: Alignment.center,
+          child: Text(
+            trimmed[0].toUpperCase(),
+            style: TextStyle(
+              color: AppColors.primary,
+              fontWeight: FontWeight.w700,
+              fontSize: radius * 0.72,
+              fontFamilyFallback: AppColors.serif,
+            ),
+          ),
+        );
+      }
+      return Container(
+        width: diameter,
+        height: diameter,
+        color: bg,
+        alignment: Alignment.center,
+        child: Icon(
+          Icons.person_outline,
+          size: radius,
+          color: AppColors.primary,
+        ),
+      );
+    }
+
+    if (url.isEmpty) {
+      return ClipOval(child: fallback());
+    }
+
+    return ClipOval(
+      child: CachedNetworkImage(
+        imageUrl: url,
+        width: diameter,
+        height: diameter,
+        fit: BoxFit.cover,
+        placeholder: (_, __) => fallback(),
+        errorWidget: (_, __, ___) => fallback(),
+      ),
+    );
+  }
 }

@@ -1,8 +1,6 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../models/user_photo.dart';
 import '../../services/api_service.dart';
@@ -167,16 +165,10 @@ class _MessagesListScreenState extends State<MessagesListScreen> {
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               leading: Stack(
                 children: [
-                  CircleAvatar(
+                  UserAvatar(
+                    photoUrls: userObj.photos.map((p) => p.photoUrl),
+                    name: userObj.fullname,
                     radius: 27,
-                    backgroundColor: AppColors.creamDeep,
-                    backgroundImage: (userObj.photos.isNotEmpty &&
-                            userObj.photos[0].photoUrl.isNotEmpty)
-                        ? CachedNetworkImageProvider(
-                            resolvePhotoUrl(userObj.photos[0].photoUrl),
-                          )
-                        : const AssetImage("assets/default_user.png")
-                            as ImageProvider,
                   ),
                   if (userObj.isOnline)
                     Positioned(

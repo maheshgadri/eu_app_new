@@ -17,8 +17,14 @@ import '../widgets/app_states.dart';
 class ProfileScreen extends StatefulWidget {
   final int? userId;
   final bool embedded;
+  final VoidCallback? onProfileUpdated;
 
-  const ProfileScreen({super.key, this.userId, this.embedded = false});
+  const ProfileScreen({
+    super.key,
+    this.userId,
+    this.embedded = false,
+    this.onProfileUpdated,
+  });
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -70,6 +76,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _user = user;
         _loading = false;
       });
+      widget.onProfileUpdated?.call();
 
       if (user.photos.isEmpty && !widget.embedded) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -285,9 +292,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   context,
                   '/edit-profile',
                   arguments: user,
-                ).then((updated) {
-                  if (updated == true) _loadProfile();
-                });
+                ).then((_) => _loadProfile());
               },
             ),
           IconButton(
@@ -327,18 +332,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             child: Row(
                               children: [
-                                CircleAvatar(
+                                UserAvatar(
+                                  photoUrls:
+                                      user.photos.map((p) => p.photoUrl),
+                                  name: user.fullname,
                                   radius: 36,
-                                  backgroundColor: AppColors.creamDeep,
-                                  backgroundImage: user.photos.isNotEmpty
-                                      ? CachedNetworkImageProvider(
-                                          resolvePhotoUrl(
-                                            user.photos.first.photoUrl,
-                                          ),
-                                        )
-                                      : const AssetImage(
-                                          "assets/default_user.png",
-                                        ) as ImageProvider,
                                 ),
                                 const SizedBox(width: 16),
                                 Expanded(
