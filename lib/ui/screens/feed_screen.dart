@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -9,7 +8,6 @@ import '../../blocs/chat/chat_cubit.dart';
 import '../../blocs/feed/feed_bloc.dart';
 import '../../blocs/feed/feed_event.dart';
 import '../../blocs/feed/feed_state.dart';
-import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
 import '../../services/connectivity_service.dart';
@@ -36,6 +34,7 @@ class _FeedScreenState extends State<FeedScreen> {
   int _tabIndex = 0;
   bool _filtered = false;
   late Future<User> _loggedInUserFuture;
+  User? _loggedInUser;
 
   bool _isLoaded = false;
 
@@ -125,12 +124,22 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Future<User> fetchLoggedInUser(int id) async {
     final res = await ApiService().get('/api/users/$id');
-    return User.fromJson(res.data);
+    final user = User.fromJson(res.data);
+    _loggedInUser = user;
+    return user;
+  }
+
+  void _refreshLoggedInUser() {
+    if (!mounted) return;
+    setState(() {
+      _loggedInUserFuture = fetchLoggedInUser(userId);
+    });
   }
 
   Future<void> _refreshAll() async {
     setState(() => _filtered = false);
     context.read<FeedBloc>().add(LoadFeed(userId));
+    _refreshLoggedInUser();
     await Future.wait([loadVisitCount(), loadMessageCount()]);
   }
 
@@ -226,6 +235,9 @@ class _FeedScreenState extends State<FeedScreen> {
         ],
       ),
       drawer: _buildDrawer(context),
+      onDrawerChanged: (isOpened) {
+        if (isOpened) _refreshLoggedInUser();
+      },
       body: BlocBuilder<FeedBloc, FeedState>(
         builder: (ctx, state) {
           if (state is FeedLoading || state is FeedInitial) {
@@ -352,6 +364,7 @@ class _FeedScreenState extends State<FeedScreen> {
           ProfileScreen(
             userId: userId,
             embedded: true,
+            onProfileUpdated: _refreshLoggedInUser,
           ),
         ],
       ),
@@ -400,19 +413,17 @@ class _FeedScreenState extends State<FeedScreen> {
     return Drawer(
       backgroundColor: AppColors.background,
       child: FutureBuilder<User>(
+        initialData: _loggedInUser,
         future: _loggedInUserFuture,
         builder: (ctx, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          if (snapshot.hasError) {
+          if (snapshot.hasError && !snapshot.hasData) {
             return NoInternetView(
-              onRetry: () {
-                setState(() {
-                  _loggedInUserFuture = fetchLoggedInUser(userId);
-                });
-              },
+              onRetry: _refreshLoggedInUser,
             );
           }
 
@@ -434,19 +445,11 @@ class _FeedScreenState extends State<FeedScreen> {
                             CircleAvatar(
                               radius: 34,
                               backgroundColor: Colors.white,
-                              child: CircleAvatar(
+                              child: UserAvatar(
+                                photoUrls: loggedUser.photos
+                                    .map((p) => p.photoUrl),
+                                name: loggedUser.fullname,
                                 radius: 31,
-                                backgroundImage: (loggedUser.photos.isNotEmpty &&
-                                        loggedUser
-                                            .photos.first.photoUrl.isNotEmpty)
-                                    ? CachedNetworkImageProvider(
-                                        resolvePhotoUrl(
-                                          loggedUser.photos.first.photoUrl,
-                                        ),
-                                      )
-                                    : const AssetImage(
-                                        "assets/default_user.png",
-                                      ) as ImageProvider,
                               ),
                             ),
                             Positioned(

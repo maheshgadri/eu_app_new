@@ -162,9 +162,15 @@ class _UserCardState extends State<UserCard> {
                             ),
                           ),
                         )
-                      : Image.asset(
-                          "assets/default_user.png",
-                          fit: BoxFit.cover,
+                      : Container(
+                          color: AppColors.creamDeep,
+                          child: const Center(
+                            child: Icon(
+                              Icons.person_outline,
+                              size: 64,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
                         ),
 
                   // Tap zones for flipping photos cleanly

@@ -1,7 +1,5 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
-import '../../common/constants.dart';
 import '../../models/user.dart';
 import '../../services/api_service.dart';
 import '../../services/connectivity_service.dart';
@@ -146,8 +144,6 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
 
           final User visitor =
               User.fromJson(Map<String, dynamic>.from(item["visitor"]));
-          final String? photoUrl =
-              visitor.photos.isNotEmpty ? visitor.photos.first.photoUrl : null;
           final age = calculateAge(visitor.dob);
 
           return Container(
@@ -161,13 +157,10 @@ class _VisitedUsersScreenState extends State<VisitedUsersScreen> {
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               leading: Stack(
                 children: [
-                  CircleAvatar(
+                  UserAvatar(
+                    photoUrls: visitor.photos.map((p) => p.photoUrl),
+                    name: visitor.fullname,
                     radius: 27,
-                    backgroundColor: AppColors.creamDeep,
-                    backgroundImage: (photoUrl != null && photoUrl.isNotEmpty)
-                        ? CachedNetworkImageProvider(resolvePhotoUrl(photoUrl))
-                        : const AssetImage("assets/default_user.png")
-                            as ImageProvider,
                   ),
                   if (visitor.isOnline)
                     Positioned(

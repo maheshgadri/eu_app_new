@@ -12,3 +12,15 @@ String resolvePhotoUrl(String url) {
   if (url.startsWith('http://') || url.startsWith('https://')) return url;
   return '$BASE_URL$url';
 }
+
+/// Picks the primary photo URL, preferring remote CDN URLs over legacy `/uploads/`
+/// paths when both exist.
+String pickPrimaryPhotoUrl(Iterable<String> urls) {
+  final nonEmpty = urls.where((u) => u.trim().isNotEmpty).toList();
+  if (nonEmpty.isEmpty) return '';
+  final chosen = nonEmpty.firstWhere(
+    (u) => u.startsWith('http://') || u.startsWith('https://'),
+    orElse: () => nonEmpty.first,
+  );
+  return resolvePhotoUrl(chosen);
+}
