@@ -188,16 +188,17 @@ class _AuthGateState extends State<AuthGate>
                   ),
                 ),
                 child: Container(
-                  padding: const EdgeInsets.all(22),
+                  padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.2),
+                    color: AppColors.accent.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.accent, width: 1.5),
                   ),
-                  child: const Icon(
-                    Icons.favorite,
-                    color: AppColors.accent,
-                    size: 54,
+                  child: Image.asset(
+                    'assets/images/splash_logo.png',
+                    width: 82,
+                    height: 82,
+                    fit: BoxFit.contain,
                   ),
                 ),
               ),
@@ -210,6 +211,15 @@ class _AuthGateState extends State<AuthGate>
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1.2,
                   fontFamilyFallback: AppColors.serif,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'Real People. Meaningful Connections.',
+                style: TextStyle(
+                  color: AppColors.creamDeep.withValues(alpha: 0.85),
+                  fontSize: 13.5,
+                  letterSpacing: 0.4,
                 ),
               ),
             ],
