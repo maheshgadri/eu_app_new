@@ -569,14 +569,18 @@ class _LoginScreenState extends State<LoginScreen> {
                 children: [
                   // Logo
                   Container(
-                    padding: const EdgeInsets.all(18),
+                    padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.accent.withOpacity(0.25),
+                      color: AppColors.accent.withValues(alpha: 0.18),
                       shape: BoxShape.circle,
                       border: Border.all(color: AppColors.accent, width: 1.5),
                     ),
-                    child: const Icon(Icons.favorite,
-                        color: AppColors.accent, size: 46),
+                    child: Image.asset(
+                      'assets/images/splash_logo.png',
+                      width: 68,
+                      height: 68,
+                      fit: BoxFit.contain,
+                    ),
                   ),
                   const SizedBox(height: 18),
                   const Text(

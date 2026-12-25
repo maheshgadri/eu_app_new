@@ -48,7 +48,6 @@ dependencies:
   firebase_auth: ^4.17.0
   google_sign_in: ^6.2.1
   firebase_messaging: ^14.7.0
-  google_mobile_ads: ^5.1.0
 
 
 dev_dependencies:
@@ -72,6 +71,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/images/splash_logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:
