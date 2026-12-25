@@ -10,8 +10,6 @@ import 'blocs/photo/photo_bloc.dart';
 import 'blocs/feed/feed_bloc.dart';
 import 'app.dart';
 import 'services/connectivity_service.dart';
-// Video ads disabled for launch (unlimited chat):
-// import 'services/ad_service.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 
@@ -24,8 +22,6 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp();
   ConnectivityService().startMonitoring();
-  // Video ads disabled for launch (unlimited chat):
-  // await AdService.init();
 
   // ✅ Background handler
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
